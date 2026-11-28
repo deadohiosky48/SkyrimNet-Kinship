@@ -106,6 +106,11 @@ Two independent add-ons sit on top, both off by default:
 The F1 panel corrects any child's stage, name, and parents by hand, and can
 give a body to a child that Fertility Mode named but never spawned.
 
+**A grown child remembers their childhood** with SkyrimNet 1.3.1 or newer.
+Growing up swaps the child for a new adult actor; Kinship tells SkyrimNet the
+two are the same person, so their memories, diary and bio carry over. Children
+who grew up before you had 1.3.1 are caught up on your next load.
+
 ---
 
 ## Adopted children
@@ -152,7 +157,7 @@ SKSE panel is included. There is no manual build step.
 |---|---|
 | **SKSE64** | required |
 | **PapyrusUtil SE** | required — `StorageUtil`, `JsonUtil` and `MiscUtil` are the entire storage layer |
-| **SkyrimNet** | required in practice; this mod exists to feed it |
+| **SkyrimNet** | required in practice; this mod exists to feed it. 1.3.1 or newer lets a grown child keep their childhood memories |
 | **A fertility mod** | soft — **Fertility Mode Reloaded**, **Fertility Mode v3**, or **Beeing Female NG**. Only *birth capture* needs one. Without any of them the rest still runs: adopted children, records, life stages, homes, the panel and the decorator all work, and no plugin here masters a fertility mod |
 | **SKSE Menu Framework** | optional — only for the F1 management panel. Without it the in-game picker still works |
 
