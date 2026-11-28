@@ -227,7 +227,13 @@ Function Bootstrap(Bool abForce = False)
 
     ; Catch up immediately rather than waiting out a poll. On a first run this
     ; is what seeds children who already exist.
+    ; Probe first: a grow-up Sweep finds asks SuccessionApi() at once.
+    ProbeSuccessionApi()
     Sweep()
+
+    ; Grown children SkyrimNet has not yet been told are the same person -
+    ; every one from before 1.3.1 included.
+    DeclareSuccessions()
 
     ; DETECT a rewind, never act on it. Loading an older save to check something
     ; and going back is ordinary play, so the records stay untouched until the
@@ -5910,21 +5916,143 @@ Int Function ChildSource(Int aiIdx) Global
 EndFunction
 
 Function CarryIdentity(Int aiIdx, String asWasUuid, String asNowUuid) Global
-    { The one swappable function. Plan A becomes a one-line body here.
+    { The one swappable function: a grown child keeps who they were.
 
-      Deliberately a NO-OP THAT SAYS SO rather than a silent one. Someone who
-      shortens every stage duration to a day will reach this within an evening,
-      and "the memories did not carry" is a limitation they can understand
-      where silence would read as a bug. The parentage still renders either
-      way - that comes from our own store and is reference-independent. }
+      SkyrimNet 1.3.1 added RecordActorSuccessionByUUID, which accepts runtime
+      0xFF references - the thing every fertility mod spawns, and the reason
+      this was a no-op until now. It unions the two identities, so memories,
+      events, diaries and both bios carry to the adult, and it persists in the
+      save. RecordSuccession has already moved asWasUuid onto priorUuids and
+      captured asNowUuid, so this declares the chain from the ledger.
+
+      On an older SkyrimNet it still says so rather than staying silent, and
+      the ledger keeps the pair: DeclareSuccessions on a later load, once
+      1.3.1 is there, declares it then. The parentage renders either way - it
+      comes from our own store and is reference-independent. }
     If asWasUuid == "" || asNowUuid == "" || asWasUuid == asNowUuid
         Return
     EndIf
-    Diag(LOG_WARN(), JsonUtil.GetStringValue(StoreFile(), "child." + aiIdx + ".name", "?") + \
-        " grew up into a new reference. Parentage carries over; SkyrimNet " + \
-        "memories from childhood do not, because a succession cannot yet be " + \
-        "declared for a runtime-spawned actor. The pair is recorded and can be " + \
-        "declared retroactively.")
+    String who = JsonUtil.GetStringValue(StoreFile(), "child." + aiIdx + ".name", "?")
+    If !SuccessionApi()
+        Diag(LOG_WARN(), who + " grew up into a new reference. Parentage carries over; " + \
+            "SkyrimNet memories from childhood need SkyrimNet 1.3.1 or newer to carry. " + \
+            "The pair is recorded and is declared on the first load with it.")
+        Return
+    EndIf
+    If DeclareChain(aiIdx) > 0
+        Diag(LOG_INFO(), who + " grew up into a new reference, and SkyrimNet now knows " + \
+            "them as the same person: memories, diary and bio from childhood carry over.")
+    EndIf
+EndFunction
+
+Bool Function SuccessionApi() Global
+    { Does the running SkyrimNet have RecordActorSuccessionByUUID? Set once per
+      load by ProbeSuccessionApi; never asked per child. }
+    Return StorageUtil.GetIntValue(None, "SNKin_SuccessionApi", 0) == 1
+EndFunction
+
+Function ProbeSuccessionApi() Global
+    { THE PROBE IS A CALL THAT MUST FAIL. Two empty UUIDs are refused with 1
+      by a SkyrimNet that has the function. One that does not have it leaves
+      the native unbound, and an unbound native returns the default, 0 - which
+      is also this API's code for success, so a plain call could never tell
+      "declared" from "not there". Asking something that can only fail can.
+      An older SkyrimNet logs one unbound-native line to Papyrus.log per load;
+      that is the whole cost. Version strings were the alternative, and
+      nothing documents their format. }
+    Int rc = SkyrimNetApi.RecordActorSuccessionByUUID("", "")
+    StorageUtil.SetIntValue(None, "SNKin_SuccessionApi", (rc == 1) as Int)
+    If rc == 1
+        Diag(LOG_INFO(), "SkyrimNet can carry a grown child's memories (succession API present).")
+    Else
+        Diag(LOG_INFO(), "SkyrimNet has no succession API (needs 1.3.1+): grown children keep " + \
+            "their parentage but not their childhood memories until it is installed.")
+    EndIf
+EndFunction
+
+Int Function DeclareChain(Int aiIdx) Global
+    { Declares every link of this child's ledger SkyrimNet has not been told
+      yet, oldest first: priorUuids[0] -> [1] -> ... -> the current uuid.
+      Returns how many were newly declared; 0 when nothing was owed.
+
+      child.N.succDeclared counts the priorUuids whose onward link has been
+      declared. When the child moves again, the uuid that was current becomes
+      the newest prior, and its incoming link was already declared under that
+      same uuid, so the count stays true without rewriting anything.
+
+      Stops at the first refusal and keeps the count there, so a refused link
+      is retried on the next load rather than skipped. Re-declaring a link is
+      harmless: the API answers 0 for one already recorded. }
+    String f = StoreFile()
+    String chainKey = "child." + aiIdx + ".priorUuids"
+    String now = JsonUtil.GetStringValue(f, "child." + aiIdx + ".uuid", "")
+    Int k = JsonUtil.StringListCount(f, chainKey)
+    If k == 0 || now == ""
+        Return 0
+    EndIf
+    Int done = JsonUtil.GetIntValue(f, "child." + aiIdx + ".succDeclared", 0)
+    If done >= k
+        Return 0
+    EndIf
+    Int j = done
+    While j < k
+        String a = JsonUtil.StringListGet(f, chainKey, j)
+        String b = now
+        If j + 1 < k
+            b = JsonUtil.StringListGet(f, chainKey, j + 1)
+        EndIf
+        If a != "" && b != "" && a != b
+            Int rc = SkyrimNetApi.RecordActorSuccessionByUUID(a, b)
+            If rc != 0
+                Diag(LOG_WARN(), "SkyrimNet refused the succession " + a + " -> " + b + " for " + \
+                    JsonUtil.GetStringValue(f, "child." + aiIdx + ".name", "?") + " (rc=" + rc + \
+                    "). Kept in the ledger; retried on the next load.")
+                JsonUtil.SetIntValue(f, "child." + aiIdx + ".succDeclared", j)
+                JsonUtil.Save(f)
+                Return j - done
+            EndIf
+        EndIf
+        j += 1
+    EndWhile
+    JsonUtil.SetIntValue(f, "child." + aiIdx + ".succDeclared", k)
+    JsonUtil.Save(f)
+    Return k - done
+EndFunction
+
+Function DeclareSuccessions() Global
+    { THE RETROACTIVE PASS the ledger was kept for. Once per load: any child
+      who grew up before SkyrimNet could be told - or whose new uuid was not
+      captured at the time - is declared now. Children withdrawn from the
+      roster (hidden) are left alone. Cheap: a child with nothing owed costs
+      two reads. }
+    If !SuccessionApi()
+        Return
+    EndIf
+    String f = StoreFile()
+    Int n = JsonUtil.StringListCount(f, "roster")
+    Int carried = 0
+    Int i = 0
+    While i < n
+        If JsonUtil.GetIntValue(f, "child." + i + ".hidden", 0) != 1 && \
+                JsonUtil.StringListCount(f, "child." + i + ".priorUuids") > 0
+            If JsonUtil.GetStringValue(f, "child." + i + ".uuid", "") == ""
+                Actor grown = Game.GetFormEx(JsonUtil.GetIntValue(f, "child." + i + ".refId", 0)) as Actor
+                If grown != None
+                    CaptureUuid(i, grown)
+                EndIf
+            EndIf
+            Int d = DeclareChain(i)
+            If d > 0
+                carried += 1
+                Diag(LOG_INFO(), JsonUtil.GetStringValue(f, "child." + i + ".name", "?") + \
+                    ": " + d + " earlier succession(s) declared - their childhood memories now carry over.")
+            EndIf
+        EndIf
+        i += 1
+    EndWhile
+    If carried > 0 && Notify()
+        Debug.Notification("[Kinship] " + carried + " grown child(ren) now remember their childhood")
+    EndIf
 EndFunction
 
 ; ---------------------------------------------------------------------------
