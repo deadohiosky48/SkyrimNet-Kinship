@@ -4,6 +4,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <cmath>
+#include <new>
+#include <optional>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -397,6 +402,100 @@ namespace Kinship::GrowUp {
         // one the record loader owns.
         std::unordered_set<RE::BGSHeadPart**> g_ownedParts;
 
+        using TintLayers = RE::BSTArray<RE::TESNPC::Layer*>;
+        std::unordered_set<TintLayers*> g_ownedTints;
+
+        using TintType = RE::TESRace::FaceRelatedData::TintAsset::TintLayer::SkinTone;
+
+        // What a tint index paints, by the race's own list of tint masks.
+        TintType TintTypeOf(RE::TESRace* a_race, int a_sex, std::uint16_t a_index) {
+            auto* frd = a_race->faceRelatedData[a_sex];
+            if (frd && frd->tintMasks) {
+                for (auto* asset : *frd->tintMasks) {
+                    if (asset && asset->texture.index == a_index) {
+                        return asset->texture.skinTone.get();
+                    }
+                }
+            }
+            return TintType::kNone;
+        }
+
+        std::optional<std::uint16_t> SkinToneIndex(RE::TESRace* a_race, int a_sex) {
+            auto* frd = a_race->faceRelatedData[a_sex];
+            if (frd && frd->tintMasks) {
+                for (auto* asset : *frd->tintMasks) {
+                    if (asset && asset->texture.skinTone.get() == TintType::kSkinTone) {
+                        return asset->texture.index;
+                    }
+                }
+            }
+            return std::nullopt;
+        }
+
+        // The face's paint: the preset's lips, cheeks and eye shadows, but its
+        // skin-tone layer carries the child's skin, the colour the body is
+        // tinted with. A head built at runtime is coloured from these layers
+        // and the body from bodyTintColor; vanilla keeps the two equal, and a
+        // slot with no layers at all got the race's default face over the
+        // child's body. Laugh lines, war paint and dirt are not carried over.
+        void ApplyTints(RE::TESNPC* a_slot, RE::TESRace* a_race, int a_sex, const RE::TESNPC* a_preset) {
+            if (g_ownedTints.contains(a_slot->tintLayers)) {
+                for (auto* layer : *a_slot->tintLayers) {
+                    RE::free(layer);
+                }
+                a_slot->tintLayers->~TintLayers();
+                RE::free(a_slot->tintLayers);
+                g_ownedTints.erase(a_slot->tintLayers);
+            }
+            auto* arr = new (RE::malloc<TintLayers>()) TintLayers();
+            a_slot->tintLayers = arr;
+            g_ownedTints.insert(arr);
+
+            auto add = [&](const RE::TESNPC::Layer& a_from) {
+                auto* layer = RE::calloc<RE::TESNPC::Layer>(1);
+                *layer = a_from;
+                arr->push_back(layer);
+            };
+            const auto skin = a_slot->bodyTintColor;
+            bool haveSkin = false;
+            if (a_preset->tintLayers) {
+                for (auto* from : *a_preset->tintLayers) {
+                    if (!from) {
+                        continue;
+                    }
+                    switch (TintTypeOf(a_race, a_sex, from->tintIndex)) {
+                        case TintType::kLaughLines:
+                        case TintType::kPaint:
+                        case TintType::kDirt:
+                            continue;
+                        case TintType::kSkinTone: {
+                            auto layer = *from;
+                            layer.tintColor = RE::Color(skin.red, skin.green, skin.blue, 0);
+                            layer.interpolationValue = 100;
+                            add(layer);
+                            haveSkin = true;
+                            continue;
+                        }
+                        default:
+                            add(*from);
+                    }
+                }
+            }
+            if (!haveSkin) {
+                if (auto index = SkinToneIndex(a_race, a_sex)) {
+                    RE::TESNPC::Layer layer{};
+                    layer.tintColor = RE::Color(skin.red, skin.green, skin.blue, 0);
+                    layer.tintIndex = *index;
+                    layer.preset = 0;
+                    layer.interpolationValue = 100;
+                    add(layer);
+                    haveSkin = true;
+                }
+            }
+            SKSE::log::info("GrowUp: {} tint layer(s), skin tone {},{},{}{}.", arr->size(), skin.red, skin.green,
+                            skin.blue, haveSkin ? "" : " (the race has no skin-tone mask)");
+        }
+
         bool ApplyGrownLook(RE::StaticFunctionTag*, RE::TESNPC* a_slot, RE::BSFixedString a_plan) {
             if (!a_slot || a_plan.empty()) {
                 return false;
@@ -494,6 +593,7 @@ namespace Kinship::GrowUp {
                                                       static_cast<std::uint8_t>(b), 0);
                 }
             }
+            ApplyTints(a_slot, race, sex, preset);
             a_slot->height = preset->height > 0.0f ? preset->height : 1.0f;
             a_slot->weight = preset->weight;
             if (auto* voice = race->defaultVoiceTypes[sex]) {
@@ -507,6 +607,62 @@ namespace Kinship::GrowUp {
 
         // Brings a placed adult in line with its record: the race the record now
         // says, and a fresh head if one is already drawn.
+        // TEST LOGGING (strip once grown faces are confirmed in play): once
+        // the head is drawn, says how its skin is coloured and whether it
+        // matches the body. A head on the single-colour face shader is set to
+        // the body's tint when it is not already; any other shader is only
+        // reported, since its colour comes from the tint layers.
+        void CheckHeadTint(RE::ObjectRefHandle a_handle, int a_try) {
+            std::thread([a_handle, a_try]() {
+                std::this_thread::sleep_for(std::chrono::seconds(3));
+                SKSE::GetTaskInterface()->AddTask([a_handle, a_try]() {
+                    auto ref = a_handle.get();
+                    auto* actor = ref ? ref->As<RE::Actor>() : nullptr;
+                    if (!actor) {
+                        return;
+                    }
+                    auto* head = actor->Is3DLoaded() ?
+                                     actor->GetHeadPartObject(RE::BGSHeadPart::HeadPartType::kFace) : nullptr;
+                    auto* geom = head ? head->AsGeometry() : nullptr;
+                    if (!geom) {
+                        if (a_try < 5) {
+                            CheckHeadTint(a_handle, a_try + 1);
+                        } else {
+                            SKSE::log::info("GrowUp: {} has no head drawn to check.", actor->GetDisplayFullName());
+                        }
+                        return;
+                    }
+                    auto* npc = actor->GetActorBase();
+                    const auto body = npc ? npc->bodyTintColor : RE::Color();
+                    auto* prop = netimmerse_cast<RE::BSLightingShaderProperty*>(
+                        geom->GetGeometryRuntimeData().shaderProperty.get());
+                    auto* mat = prop ? static_cast<RE::BSLightingShaderMaterialBase*>(prop->material) : nullptr;
+                    if (!mat) {
+                        SKSE::log::info("GrowUp: {}'s head has no lighting material.", actor->GetDisplayFullName());
+                        return;
+                    }
+                    const auto feature = mat->GetFeature();
+                    if (feature == RE::BSShaderMaterial::Feature::kFaceGenRGBTint) {
+                        auto* tint = static_cast<RE::BSLightingShaderMaterialFacegenTint*>(mat);
+                        const RE::NiColor want(body.red / 255.0f, body.green / 255.0f, body.blue / 255.0f);
+                        SKSE::log::info("GrowUp: {}'s head uses the single-colour face shader, tint {:.3f},{:.3f},{:.3f};"
+                                        " body {},{},{}.", actor->GetDisplayFullName(), tint->tintColor.red,
+                                        tint->tintColor.green, tint->tintColor.blue, body.red, body.green, body.blue);
+                        if (std::abs(tint->tintColor.red - want.red) > 0.01f ||
+                            std::abs(tint->tintColor.green - want.green) > 0.01f ||
+                            std::abs(tint->tintColor.blue - want.blue) > 0.01f) {
+                            tint->tintColor = want;
+                            SKSE::log::info("GrowUp: set {}'s head tint to the body's.", actor->GetDisplayFullName());
+                        }
+                    } else {
+                        SKSE::log::info("GrowUp: {}'s head uses shader feature {}; body tint {},{},{}.",
+                                        actor->GetDisplayFullName(), static_cast<int>(feature), body.red, body.green,
+                                        body.blue);
+                    }
+                });
+            }).detach();
+        }
+
         bool RefreshGrownBody(RE::StaticFunctionTag*, RE::Actor* a_adult) {
             if (!a_adult) {
                 return false;
@@ -534,6 +690,7 @@ namespace Kinship::GrowUp {
                     actor->DoReset3D(true);
                 }
             });
+            CheckHeadTint(handle, 0);
             return true;
         }
     }
