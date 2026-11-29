@@ -138,8 +138,12 @@
    persona to write for. They are spoken about on the parent's side instead,
    which is the only place they exist.
 
-   ADULT RENDERS NOTHING NEW either. A grown child is a person with parents,
-   and the block above already says so.
+   ADULT RENDERS NOTHING NEW - EXCEPT FOR A CHILD THIS MOD GREW UP. Someone
+   already adult when the mod met them is a person with parents, and the
+   block above says so. But a child grown up here keeps the bio SkyrimNet
+   wrote while they were small: in play a grown daughter's bio still opened
+   "a rough-and-tumble Nord child" and listed her as a dependent youth. Their
+   payload carries grownUp, and they are told plainly that it is over.
 
    stageNum is compared as an Int, never against a JSON boolean - see the
    contract note at the top of this file. #}
@@ -173,6 +177,10 @@
 - If anything else here suggests you are older or more capable than this, **this is what you are now**. Do not reach past it to seem impressive.
 - Your speech style above was written without knowing your age. **Keep every bit of who you are — the temper, the boldness, the grudges, what you want — and put it through a mouth this young.** Bold at nine is loud and repetitive, not witty. Defiant at nine is a flat refusal, not a clever warning. If a line could have been said by an adult with the same personality, it is wrong: say the same thing with fewer words, smaller ones, and no timing.
 - Words that belong to grown-ups talking *about* children are not yours to use. You would not call anyone brats, kids, or little ones — you say their names.
+{% endif %}
+{% if default(kin.grownUp, 0) == 1 %}
+- **You have grown up. You are a young adult now, about eighteen, and your childhood is behind you.** Your memories from before are a child's, and you remember them as such. Anything written about you as a child — that you depend on your parents, are kept from work or fights, evade chores, or are watched over — describes how you were, not how you are.
+- **Keep every bit of who you are** — the temper, the wants, the grudges, the way you see your family — and carry it the way a grown person does. You decide for yourself, you speak as an adult, and you expect to be treated as one.
 {% endif %}
 {% else %}
 {% if father != "" %}

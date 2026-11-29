@@ -6237,6 +6237,13 @@ Actor Function GrowUp(Int aiIdx, Actor akKid) Global
     JsonUtil.SetIntValue(f, "child." + aiIdx + ".growPending", 0)
     JsonUtil.SetIntValue(f, "child." + aiIdx + ".grownUp", 1)
     JsonUtil.Save(f)
+    ; THE COMING OF AGE IS AN EVENT. The bio SkyrimNet wrote during childhood
+    ; carries over with the identity and still calls them a child; the bio's
+    ; grown-up line corrects that on every render, and this puts the day
+    ; itself in their history for memories and SkyrimNet's own bio updates.
+    If nm != ""
+        SkyrimNetApi.RegisterPersistentEvent(nm + " has grown up and is an adult now, no longer a child.", adult)
+    EndIf
     Diag(LOG_INFO(), nm + " has grown up into an adult body (slot " + slotIdx + ", " + \
         grownRace.GetName() + ").")
     Debug.Notification(nm + " has grown up.")

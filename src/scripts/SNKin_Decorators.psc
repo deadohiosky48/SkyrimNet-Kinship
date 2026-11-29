@@ -233,6 +233,12 @@ String Function ChildPayload(Int aiIdx) Global
                 ",\"stageNum\":" + st
         EndIf
     EndIf
+    ; GROWN UP HERE, not merely adult: only a child this mod brought through
+    ; childhood has a bio written while they were small. Someone who was
+    ; already grown when the mod met them gets nothing new.
+    If JsonUtil.GetIntValue(f, "child." + aiIdx + ".grownUp", 0) == 1
+        stagePart += ",\"grownUp\":1"
+    EndIf
 
     ; ADOPTED, AND THE PROMPT MUST NOT BE LEFT TO GUESS. The child's block says
     ; "she bore you" of a recorded mother, which for a child the player took in
