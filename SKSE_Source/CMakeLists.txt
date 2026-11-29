@@ -69,6 +69,7 @@ set(SOURCES
     plugin.cpp
     src/Api.cpp
     src/Natives.cpp
+    src/GrowUp.cpp
     src/KinshipPanel.cpp
     src/PapyrusBridge.cpp
     src/Store.cpp

@@ -229,6 +229,9 @@ Function Bootstrap(Bool abForce = False)
     ; is what seeds children who already exist.
     ; Probe first: a grow-up Sweep finds asks SuccessionApi() at once.
     ProbeSuccessionApi()
+    ; Before the sweep, so a grown child is never seen with their record's
+    ; default face: Skyrim does not save the look written onto a slot.
+    ReapplyGrownLooks()
     Sweep()
 
     ; Grown children SkyrimNet has not yet been told are the same person -
@@ -6085,6 +6088,190 @@ EndFunction
 ; close enough that the misalignment stays subtle.
 ; ---------------------------------------------------------------------------
 
+; ---------------------------------------------------------------------------
+; GROWING UP
+;
+; A child this mod gave a body grows into an adult body at the adult stage,
+; automatically, and keeps who they were: SkyrimNet is told the two references
+; are one person (RecordSuccession), and the adult LOOKS like the child grown -
+; their eyes, hair colour and skin tone, read from the face the engine draws
+; for them, on one of the adult race's own character-creation faces.
+;
+; NO FERTILITY MOD IS INVOLVED. The adult's record is one of Kinship's own slots
+; (SNKin_GrownSlot00-47 in SNKin_Integration.esp, no FaceGen file, so the engine
+; builds the head from the record), and the look is planned and written by the
+; DLL. Skyrim does not save a record's appearance, so the plan is kept in the
+; store and written again on every load (ReapplyGrownLooks).
+
+Int Function GROWN_SLOTS() Global
+    Return 48
+EndFunction
+
+ActorBase Function GrownSlotBase(Int aiSlot) Global
+    If aiSlot < 0 || aiSlot >= GROWN_SLOTS()
+        Return None
+    EndIf
+    Return Game.GetFormFromFile(0xD63 + aiSlot, "SNKin_Integration.esp") as ActorBase
+EndFunction
+
+Int Function FreeGrownSlot() Global
+    Int i = 0
+    While i < GROWN_SLOTS()
+        If JsonUtil.GetIntValue(StoreFile(), "grownSlot." + i, 0) == 0
+            Return i
+        EndIf
+        i += 1
+    EndWhile
+    Return -1
+EndFunction
+
+Function GrowUpFailed(Int aiIdx, String asWhy) Global
+    { Gives up on this child's adult body, says why, and leaves them as they
+      are - still an adult in the record, as before growing up existed. }
+    JsonUtil.SetIntValue(StoreFile(), "child." + aiIdx + ".growPending", 0)
+    JsonUtil.SetIntValue(StoreFile(), "child." + aiIdx + ".growFailed", 1)
+    JsonUtil.Save(StoreFile())
+    Diag(LOG_WARN(), JsonUtil.GetStringValue(StoreFile(), "child." + aiIdx + ".name", "?") + \
+        " reached adult but could not be given an adult body: " + asWhy)
+EndFunction
+
+Actor Function GrowUp(Int aiIdx, Actor akKid) Global
+    { Replaces a grown child's child body with an adult one that looks like
+      them, and makes the two the same person. Returns the adult, or None. }
+    String f = StoreFile()
+    String nm = JsonUtil.GetStringValue(f, "child." + aiIdx + ".name", "")
+    If akKid == None
+        Return None
+    EndIf
+    Int slotIdx = JsonUtil.GetIntValue(f, "child." + aiIdx + ".grownSlot", -1)
+    If slotIdx < 0
+        slotIdx = FreeGrownSlot()
+    EndIf
+    If slotIdx < 0
+        GrowUpFailed(aiIdx, "all " + GROWN_SLOTS() + " adult slots are in use.")
+        Return None
+    EndIf
+    ActorBase slot = GrownSlotBase(slotIdx)
+    If slot == None
+        GrowUpFailed(aiIdx, "SNKin_Integration.esp has no adult slots - an older plugin is loaded.")
+        Return None
+    EndIf
+    Int sex = ChildSex(aiIdx)
+    Actor mum = Game.GetFormEx(JsonUtil.GetIntValue(f, "child." + aiIdx + ".motherId", 0)) as Actor
+    Actor dad = Game.GetFormEx(JsonUtil.GetIntValue(f, "child." + aiIdx + ".fatherId", 0)) as Actor
+    Race grownRace = SNKin_Native.GrownRaceFor(akKid.GetRace(), mum, dad, sex)
+    If grownRace == None
+        GrowUpFailed(aiIdx, "no adult race for " + akKid.GetRace().GetName() + \
+            " (or SkyrimNetKinship.dll is missing).")
+        Return None
+    EndIf
+    ; THE SEED IS THE CHILD'S REFERENCE, so a retry picks the same face.
+    String plan = SNKin_Native.PlanGrownLook(akKid, grownRace, sex, akKid.GetFormID())
+    If plan == ""
+        GrowUpFailed(aiIdx, "their looks could not be read - see SkyrimNetKinship.log.")
+        Return None
+    EndIf
+    If !SNKin_Native.ApplyGrownLook(slot, plan)
+        GrowUpFailed(aiIdx, "the adult look could not be applied - see SkyrimNetKinship.log.")
+        Return None
+    EndIf
+    Diag(LOG_INFO(), nm + " grows up: " + plan)
+
+    JsonUtil.SetIntValue(f, "grownSlot." + slotIdx, aiIdx + 1)
+    JsonUtil.SetIntValue(f, "child." + aiIdx + ".grownSlot", slotIdx)
+    JsonUtil.SetStringValue(f, "child." + aiIdx + ".grownLook", plan)
+    JsonUtil.Save(f)
+    ; The child's UUID must be on record before the child is gone.
+    CaptureUuid(aiIdx, akKid)
+
+    ; PLACED DISABLED AT THE PLAYER, THEN MOVED. PlaceAtMe needs a loaded cell
+    ; and the child may be anywhere; MoveTo does not.
+    Actor adult = Game.GetPlayer().PlaceAtMe(slot, 1, True, True) as Actor
+    If adult == None
+        JsonUtil.SetIntValue(f, "grownSlot." + slotIdx, 0)
+        JsonUtil.SetIntValue(f, "child." + aiIdx + ".grownSlot", -1)
+        GrowUpFailed(aiIdx, "PlaceAtMe returned nothing.")
+        Return None
+    EndIf
+    adult.MoveTo(akKid)
+    If nm != ""
+        adult.SetDisplayName(nm, True)
+    EndIf
+    adult.Enable()
+    adult.MakePlayerFriend()
+    If mum != None
+        adult.SetRelationshipRank(mum, 2)
+        mum.SetRelationshipRank(adult, 2)
+    EndIf
+    If dad != None
+        adult.SetRelationshipRank(dad, 2)
+        dad.SetRelationshipRank(adult, 2)
+    EndIf
+    StorageUtil.SetIntValue(adult, "SNKin_OurSpawn", 1)
+    ; The size baseline was the child body's (0.8 for Fertility Mode's), and
+    ; would shrink the adult. Measured again from the adult.
+    JsonUtil.SetFloatValue(f, "child." + aiIdx + ".baseScale", 0.0)
+    JsonUtil.Save(f)
+
+    UnpinFromHome(akKid)
+    ; refId, the prior-UUID ledger, binding, marking, SkyrimNet's succession
+    ; and the SNKin_ChildGrewUp event.
+    RecordSuccession(aiIdx, adult)
+    ; A FRESH ACTOR MAY HAVE NO SKYRIMNET UUID YET, and then RecordSuccession
+    ; could not declare the pair. One short wait and the per-load catch-up's
+    ; own logic, rather than leaving it to the next load.
+    If JsonUtil.GetStringValue(f, "child." + aiIdx + ".uuid", "") == ""
+        Utility.Wait(2.0)
+        DeclareSuccessions()
+        If JsonUtil.GetStringValue(f, "child." + aiIdx + ".uuid", "") == ""
+            Diag(LOG_WARN(), nm + ": SkyrimNet has no UUID for the adult yet; " + \
+                "their childhood is linked on the next load.")
+        EndIf
+    EndIf
+    InheritHome(adult, mum)
+    akKid.Disable()
+    akKid.Delete()
+    SendChildHome(aiIdx)
+
+    JsonUtil.SetIntValue(f, "child." + aiIdx + ".growPending", 0)
+    JsonUtil.SetIntValue(f, "child." + aiIdx + ".grownUp", 1)
+    JsonUtil.Save(f)
+    Diag(LOG_INFO(), nm + " has grown up into an adult body (slot " + slotIdx + ", " + \
+        grownRace.GetName() + ").")
+    Debug.Notification(nm + " has grown up.")
+    Return adult
+EndFunction
+
+Function ReapplyGrownLooks() Global
+    { Writes every grown child's look back onto their slot after a load, and
+      brings the adult in line with it. }
+    String f = StoreFile()
+    Int n = JsonUtil.StringListCount(f, "roster")
+    Int done = 0
+    Int i = 0
+    While i < n
+        Int s = JsonUtil.GetIntValue(f, "child." + i + ".grownSlot", -1)
+        String plan = JsonUtil.GetStringValue(f, "child." + i + ".grownLook", "")
+        If s >= 0 && plan != ""
+            ActorBase slot = GrownSlotBase(s)
+            If slot != None && SNKin_Native.ApplyGrownLook(slot, plan)
+                Actor a = Game.GetFormEx(JsonUtil.GetIntValue(f, "child." + i + ".refId", 0)) as Actor
+                If a != None
+                    SNKin_Native.RefreshGrownBody(a)
+                EndIf
+                done += 1
+            Else
+                Diag(LOG_WARN(), "Could not re-apply the grown look of " + \
+                    JsonUtil.GetStringValue(f, "child." + i + ".name", "?") + " (slot " + s + ").")
+            EndIf
+        EndIf
+        i += 1
+    EndWhile
+    If done > 0
+        Diag(LOG_INFO(), "Re-applied the grown look of " + done + " adult(s).")
+    EndIf
+EndFunction
+
 Bool Function StageScalingEnabled() Global
     ; SEPARATE FROM kinStagesEnabled, deliberately. The record layer is exact
     ; and the visual trick is a compromise; someone who finds a child clipping
@@ -6795,6 +6982,30 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
             && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".spawnFailed", 0) == 0 \
             && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".needsName", 0) == 0
         akKid = SpawnOwnedChild(aiIdx)
+    EndIf
+
+    ; GROWING UP: a child this mod gave a body, reaching adult, gets an adult
+    ; body. Only on the crossing itself - have was below adult and is a real
+    ; stage, not the -1 of a first backfill - so everyone already an adult when
+    ; this arrived stays exactly as they are. Pending until it succeeds or
+    ; fails for good, so a sweep that cannot do it yet does not lose it.
+    If want == STAGE_ADULT() && have >= 0 && have < STAGE_ADULT() \
+            && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".ourSpawn", 0) == 1 \
+            && !SourceOwnsGrowth(ChildSource(aiIdx))
+        JsonUtil.SetIntValue(StoreFile(), "child." + aiIdx + ".growPending", 1)
+        JsonUtil.Save(StoreFile())
+    EndIf
+    If akKid != None && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".growPending", 0) == 1
+        If akKid.Is3DLoaded() && !akKid.IsChild()
+            ; Already an adult body - nothing to grow.
+            JsonUtil.SetIntValue(StoreFile(), "child." + aiIdx + ".growPending", 0)
+            JsonUtil.Save(StoreFile())
+        Else
+            Actor grownUp = GrowUp(aiIdx, akKid)
+            If grownUp != None
+                akKid = grownUp
+            EndIf
+        EndIf
     EndIf
 
     If want != have

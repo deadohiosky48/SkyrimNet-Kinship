@@ -1,4 +1,5 @@
 #include "Natives.h"
+#include "GrowUp.h"
 
 #include "PCH.h"
 
@@ -86,6 +87,7 @@ namespace Kinship::Natives {
             a_vm->RegisterFunction("SetLinkedRef", kScript, SetLinkedRef);
             a_vm->RegisterFunction("GetParentRace", kScript, GetParentRace);
             SKSE::log::info("Registered {}.SetLinkedRef and .GetParentRace", kScript);
+            Kinship::GrowUp::RegisterFunctions(a_vm);
             return true;
         });
     }

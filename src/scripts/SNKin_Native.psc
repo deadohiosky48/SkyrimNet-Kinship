@@ -20,3 +20,23 @@ Race Function GetParentRace(Race akRace) Global Native
  That field exists so a vampire can wear the armour of the race they were
  turned from, which means essentially every vampire race - vanilla or modded -
  points at its base. Far more reliable than matching "Vampire" in a name.}
+
+Race Function GrownRaceFor(Race akChildRace, Actor akMother, Actor akFather, Int aiSex) Global Native
+{The adult race a child grows into: the parent whose race the child's race is
+ named after, else the first parent (then the player) with a usable adult race,
+ else the race named like the child's without "Child". None without the DLL.}
+
+String Function PlanGrownLook(Actor akChild, Race akRace, Int aiSex, Int aiSeed) Global Native
+{Reads the child's eyes, hair colour and skin tone from the face the engine
+ draws for them - their FaceGen file, else their record - and returns the adult
+ they become: one of akRace's own character-creation presets (picked by aiSeed)
+ with the child's colouring. Changes nothing. "" on failure, reason in the SKSE
+ log.}
+
+Bool Function ApplyGrownLook(ActorBase akSlot, String asPlan) Global Native
+{Writes a plan from PlanGrownLook onto an adult slot record. Skyrim does not
+ save this, so it is re-applied on every load.}
+
+Bool Function RefreshGrownBody(Actor akAdult) Global Native
+{Brings a placed adult in line with its record: its race, and a fresh head if
+ it is drawn already.}

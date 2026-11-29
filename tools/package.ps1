@@ -19,6 +19,9 @@ param(
     [string]$SkyrimRoot = '',
     [string]$Version,
     [string]$OutDir,
+    # The plugin to ship. Default: the deployed copy in Data. Pass the repo's
+    # SNKin_Integration.esp to package a plugin that is not deployed yet.
+    [string]$EspPath = '',
     # SkyrimNet Beta 25 plugin id: author.slug, lowercase, exactly one dot. The
     # external folder must be named this exactly or Beta 25 rejects the whole
     # folder. Changing it after release makes players see a NEW plugin instead
@@ -48,7 +51,7 @@ New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
 try {
     # --- 1. the plugin -----------------------------------------------------
-    $esp = Join-Path $data 'SNKin_Integration.esp'
+    $esp = if ($EspPath) { $EspPath } else { Join-Path $data 'SNKin_Integration.esp' }
     if (-not (Test-Path $esp)) {
         throw "SNKin_Integration.esp not found in $data.`nBuild it in the Creation Kit first - see docs\BUILD_PLUGIN.md."
     }

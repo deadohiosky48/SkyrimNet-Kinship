@@ -1,0 +1,504 @@
+#include "GrowUp.h"
+
+#include "PCH.h"
+
+#include <algorithm>
+#include <cctype>
+#include <unordered_map>
+#include <unordered_set>
+
+// GROWING UP: an adult body that still looks like the child it was.
+//
+// THE CHILD'S LOOKS ARE READ, NEVER INVENTED. Whatever supplies a child's face -
+// SkyChild, vanilla, another mod - the engine draws it from the FaceGen mesh of
+// the record the child was spawned from. That file names the eye texture and
+// carries the hair tint, so it is read directly, and the child does not have to
+// be loaded or ever have been seen. A face mod that builds heads at runtime
+// instead has no file, and then the same facts come from the record.
+//
+// THE ADULT IS BUILT FROM WHAT SKYRIM ALREADY HAS. The face shape is one of the
+// adult race's own character-creation presets - hand-made vanilla faces, chosen
+// the same way for a given child every time - and only the colouring is carried
+// over: the eyes the race offers that use the same texture, the nearest hair
+// colour the game defines, and the child's own skin tone. Nothing is generated
+// or exaggerated, so nobody grows up looking like something else.
+//
+// THE PLAN IS A STRING THE SCRIPT KEEPS. Skyrim does not save appearance changes
+// to an NPC record, so the look is re-applied to the adult's record on every
+// load. Forms are written plugin|local-id so the plan survives a changed load
+// order.
+namespace Kinship::GrowUp {
+
+    namespace {
+
+        constexpr auto kScript = "SNKin_Native";
+
+        std::string Lower(std::string_view a_in) {
+            std::string out(a_in);
+            std::transform(out.begin(), out.end(), out.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            return out;
+        }
+
+        // "Actors\Character\Eyes\EyeGreen.dds" -> "eyegreen"
+        std::string TextureStem(std::string_view a_path) {
+            auto slash = a_path.find_last_of("\\/");
+            if (slash != std::string_view::npos) {
+                a_path.remove_prefix(slash + 1);
+            }
+            auto dot = a_path.find_last_of('.');
+            if (dot != std::string_view::npos) {
+                a_path = a_path.substr(0, dot);
+            }
+            return Lower(a_path);
+        }
+
+        std::string FormKey(const RE::TESForm* a_form) {
+            if (!a_form) {
+                return "";
+            }
+            const auto* file = a_form->GetFile(0);
+            if (!file) {
+                return "";
+            }
+            return fmt::format("{}|{:06X}", file->GetFilename(), a_form->GetLocalFormID());
+        }
+
+        RE::TESForm* FromKey(std::string_view a_key) {
+            auto bar = a_key.find('|');
+            if (bar == std::string_view::npos) {
+                return nullptr;
+            }
+            auto plugin = a_key.substr(0, bar);
+            auto idText = std::string(a_key.substr(bar + 1));
+            RE::FormID id = 0;
+            try {
+                id = static_cast<RE::FormID>(std::stoul(idText, nullptr, 16));
+            } catch (...) {
+                return nullptr;
+            }
+            auto* dh = RE::TESDataHandler::GetSingleton();
+            return dh ? dh->LookupForm(id, plugin) : nullptr;
+        }
+
+        std::unordered_map<std::string, std::string> ParsePlan(std::string_view a_plan) {
+            std::unordered_map<std::string, std::string> out;
+            while (!a_plan.empty()) {
+                auto semi = a_plan.find(';');
+                auto pair = a_plan.substr(0, semi);
+                auto eq = pair.find('=');
+                if (eq != std::string_view::npos) {
+                    out.emplace(std::string(pair.substr(0, eq)), std::string(pair.substr(eq + 1)));
+                }
+                if (semi == std::string_view::npos) {
+                    break;
+                }
+                a_plan.remove_prefix(semi + 1);
+            }
+            return out;
+        }
+
+        struct ChildLook {
+            std::string eyeStem;            // texture stem, "" when unknown
+            bool        haveHair = false;
+            RE::NiColor hair{};             // 0..1
+            RE::Color   skin{};
+            std::string source = "nothing"; // what the facts were read from
+        };
+
+        // THE FACEGEN FILE, the face the engine actually draws for this record.
+        // Keyed to the record's ORIGINATING plugin and local id, which is why a
+        // patch like SkyChild's replaces the file and not the path.
+        bool ReadFaceGenFile(const RE::TESNPC* a_root, ChildLook& a_out) {
+            const auto* file = a_root ? a_root->GetFile(0) : nullptr;
+            if (!file) {
+                return false;
+            }
+            const auto path = fmt::format(R"(actors\character\FaceGenData\FaceGeom\{}\{:08X}.nif)",
+                                          file->GetFilename(), a_root->GetLocalFormID());
+            RE::NiPointer<RE::NiNode>                  node;
+            RE::BSModelDB::DBTraits::ArgsType          args{};
+            const auto rc = RE::BSModelDB::Demand(path.c_str(), node, args);
+            if (rc != RE::BSResource::ErrorCode::kNone || !node) {
+                SKSE::log::info("GrowUp: no FaceGen file at {} ({}).", path, static_cast<int>(rc));
+                return false;
+            }
+            bool sawAny = false;
+            RE::BSVisit::TraverseScenegraphGeometries(node.get(), [&](RE::BSGeometry* a_geo) {
+                auto* prop = a_geo->GetGeometryRuntimeData().shaderProperty.get();
+                auto* lsp = prop ? netimmerse_cast<RE::BSLightingShaderProperty*>(prop) : nullptr;
+                auto* mat = lsp ? static_cast<RE::BSLightingShaderMaterialBase*>(lsp->material) : nullptr;
+                if (!mat) {
+                    return RE::BSVisit::BSVisitControl::kContinue;
+                }
+                switch (mat->GetFeature()) {
+                case RE::BSShaderMaterial::Feature::kHairTint:
+                    if (!a_out.haveHair) {
+                        a_out.hair = static_cast<RE::BSLightingShaderMaterialHairTint*>(mat)->tintColor;
+                        a_out.haveHair = true;
+                        sawAny = true;
+                    }
+                    break;
+                case RE::BSShaderMaterial::Feature::kEye:
+                    if (a_out.eyeStem.empty() && mat->textureSet) {
+                        const char* tex = mat->textureSet->GetTexturePath(RE::BSTextureSet::Texture::kDiffuse);
+                        if (tex && *tex) {
+                            a_out.eyeStem = TextureStem(tex);
+                            sawAny = true;
+                        }
+                    }
+                    break;
+                default:
+                    break;
+                }
+                return RE::BSVisit::BSVisitControl::kContinue;
+            });
+            if (sawAny) {
+                a_out.source = "face file " + path;
+            }
+            return sawAny;
+        }
+
+        // THE RECORD, for whatever the file did not say. Skin always comes from
+        // here: QNAM is the body's tone, and the body is what the adult keeps.
+        void ReadRecord(RE::TESNPC* a_root, ChildLook& a_out) {
+            if (!a_root) {
+                return;
+            }
+            bool used = false;
+            if (a_out.eyeStem.empty()) {
+                if (auto* eyes = a_root->GetHeadPartByType(RE::BGSHeadPart::HeadPartType::kEyes);
+                    eyes && eyes->textureSet) {
+                    const char* tex = eyes->textureSet->GetTexturePath(RE::BSTextureSet::Texture::kDiffuse);
+                    if (tex && *tex) {
+                        a_out.eyeStem = TextureStem(tex);
+                        used = true;
+                    }
+                }
+            }
+            if (!a_out.haveHair && a_root->headRelatedData && a_root->headRelatedData->hairColor) {
+                const auto& c = a_root->headRelatedData->hairColor->color;
+                a_out.hair = { c.red / 255.0f, c.green / 255.0f, c.blue / 255.0f };
+                a_out.haveHair = true;
+                used = true;
+            }
+            a_out.skin = a_root->bodyTintColor;
+            if (used) {
+                a_out.source = a_out.source == "nothing" ? "record" : a_out.source + " + record";
+            }
+        }
+
+        constexpr std::array kColourWords{ "blue"sv, "brown"sv, "green"sv, "grey"sv, "gray"sv, "amber"sv,
+                                           "hazel"sv, "ice"sv, "violet"sv, "red"sv, "yellow"sv, "orange"sv,
+                                           "gold"sv, "silver"sv, "black"sv, "dark"sv, "light"sv, "deep"sv };
+
+        int SharedColourWords(const std::string& a, const std::string& b) {
+            int n = 0;
+            for (auto w : kColourWords) {
+                if (a.find(w) != std::string::npos && b.find(w) != std::string::npos) {
+                    ++n;
+                }
+            }
+            return n;
+        }
+
+        bool Unwanted(std::string_view a_editorID) {
+            const auto id = Lower(a_editorID);
+            return id.find("blind") != std::string::npos || id.find("bloodshot") != std::string::npos ||
+                   id.find("vampire") != std::string::npos || id.find("unique") != std::string::npos;
+        }
+
+        // THE RACE'S OWN EYES THAT LOOK LIKE THE CHILD'S. Same texture first;
+        // failing that, the most colour words in common ("EyesIceBlue" -> an
+        // ice or blue eye). Blind, bloodshot, vampire and unique eyes are never
+        // chosen: none of them is a colour.
+        RE::BGSHeadPart* MatchEyes(RE::TESRace* a_race, int a_sex, const std::string& a_stem) {
+            if (a_stem.empty()) {
+                return nullptr;
+            }
+            auto* dh = RE::TESDataHandler::GetSingleton();
+            const auto sexFlag = a_sex == 1 ? RE::BGSHeadPart::Flag::kFemale : RE::BGSHeadPart::Flag::kMale;
+            RE::BGSHeadPart* best = nullptr;
+            int              bestScore = 0;
+            for (auto* hp : dh->GetFormArray<RE::BGSHeadPart>()) {
+                if (!hp || hp->type != RE::BGSHeadPart::HeadPartType::kEyes) {
+                    continue;
+                }
+                if (hp->flags.none(RE::BGSHeadPart::Flag::kPlayable) || hp->flags.none(sexFlag)) {
+                    continue;
+                }
+                if (!hp->validRaces || !hp->validRaces->HasForm(a_race) || !hp->textureSet) {
+                    continue;
+                }
+                if (Unwanted(hp->GetFormEditorID())) {
+                    continue;
+                }
+                const char* tex = hp->textureSet->GetTexturePath(RE::BSTextureSet::Texture::kDiffuse);
+                if (!tex || !*tex) {
+                    continue;
+                }
+                const auto stem = TextureStem(tex);
+                const int  score = stem == a_stem ? 100 : SharedColourWords(stem, a_stem);
+                if (score > bestScore) {
+                    best = hp;
+                    bestScore = score;
+                }
+            }
+            return best;
+        }
+
+        // THE NEAREST HAIR COLOUR THE GAME DEFINES. The race's own list when it
+        // has one, every playable colour otherwise. A colour form rather than a
+        // made-up one, so the plan names something that exists after a reload.
+        RE::BGSColorForm* NearestHairColour(RE::TESRace* a_race, int a_sex, const RE::NiColor& a_want) {
+            std::vector<RE::BGSColorForm*> pool;
+            if (auto* frd = a_race->faceRelatedData[a_sex]; frd && frd->availableHairColors) {
+                for (auto* c : *frd->availableHairColors) {
+                    if (c) {
+                        pool.push_back(c);
+                    }
+                }
+            }
+            if (pool.empty()) {
+                for (auto* c : RE::TESDataHandler::GetSingleton()->GetFormArray<RE::BGSColorForm>()) {
+                    if (c && c->flags.all(RE::BGSColorForm::Flag::kPlayable)) {
+                        pool.push_back(c);
+                    }
+                }
+            }
+            RE::BGSColorForm* best = nullptr;
+            float             bestDist = 1e9f;
+            for (auto* c : pool) {
+                const float dr = c->color.red / 255.0f - a_want.red;
+                const float dg = c->color.green / 255.0f - a_want.green;
+                const float db = c->color.blue / 255.0f - a_want.blue;
+                const float d = dr * dr + dg * dg + db * db;
+                if (d < bestDist) {
+                    best = c;
+                    bestDist = d;
+                }
+            }
+            return best;
+        }
+
+        bool UsableAdultRace(RE::TESRace* a_race, int a_sex) {
+            if (!a_race || a_race->IsChildRace()) {
+                return false;
+            }
+            auto* frd = a_race->faceRelatedData[a_sex];
+            return frd && frd->presetNPCs && !frd->presetNPCs->empty();
+        }
+
+        RE::TESRace* Unvampire(RE::TESRace* a_race) {
+            if (a_race && a_race->armorParentRace && a_race->armorParentRace != a_race) {
+                return a_race->armorParentRace;
+            }
+            return a_race;
+        }
+
+        // The race a child grows into. The parents are asked first, because the
+        // child's race was taken from one of them; the one whose race name is
+        // part of the child race's name is that parent ("NordRace" in
+        // "NordRaceChild"). Failing that, the first parent with a usable adult
+        // race, then the player, then any race whose name is the child race's
+        // with "Child" taken out.
+        RE::TESRace* GrownRaceFor(RE::StaticFunctionTag*, RE::TESRace* a_childRace, RE::Actor* a_mother,
+                                  RE::Actor* a_father, std::int32_t a_sex) {
+            const int sex = a_sex == 1 ? 1 : 0;
+            const auto childId = a_childRace ? Lower(a_childRace->GetFormEditorID()) : std::string();
+            std::vector<RE::TESRace*> candidates;
+            for (auto* who : { a_mother, a_father, RE::PlayerCharacter::GetSingleton()->As<RE::Actor>() }) {
+                if (who) {
+                    if (auto* r = Unvampire(who->GetRace()); UsableAdultRace(r, sex)) {
+                        candidates.push_back(r);
+                    }
+                }
+            }
+            if (!childId.empty()) {
+                for (auto* r : candidates) {
+                    const auto id = Lower(r->GetFormEditorID());
+                    if (!id.empty() && childId.find(id) != std::string::npos) {
+                        return r;
+                    }
+                }
+                auto stripped = childId;
+                if (auto at = stripped.find("child"); at != std::string::npos) {
+                    stripped.erase(at, 5);
+                    for (auto* r : RE::TESDataHandler::GetSingleton()->GetFormArray<RE::TESRace>()) {
+                        if (UsableAdultRace(r, sex) && Lower(r->GetFormEditorID()) == stripped) {
+                            return r;
+                        }
+                    }
+                }
+            }
+            return candidates.empty() ? nullptr : candidates.front();
+        }
+
+        // Reads the child, decides the adult, and returns the plan - or "" with
+        // the reason in the SKSE log. Nothing is changed here.
+        RE::BSFixedString PlanGrownLook(RE::StaticFunctionTag*, RE::Actor* a_child, RE::TESRace* a_race,
+                                        std::int32_t a_sex, std::int32_t a_seed) {
+            const int sex = a_sex == 1 ? 1 : 0;
+            if (!a_child || !UsableAdultRace(a_race, sex)) {
+                SKSE::log::warn("GrowUp: no child or no usable adult race.");
+                return "";
+            }
+            auto* base = a_child->GetActorBase();
+            auto* root = base ? base->GetRootFaceNPC() : nullptr;
+            if (!root) {
+                root = base;
+            }
+            ChildLook look;
+            ReadFaceGenFile(root, look);
+            ReadRecord(root, look);
+
+            auto& presets = *a_race->faceRelatedData[sex]->presetNPCs;
+            const auto pick = static_cast<std::uint32_t>(a_seed < 0 ? -a_seed : a_seed) % presets.size();
+            auto* preset = presets[pick];
+            if (!preset) {
+                SKSE::log::warn("GrowUp: preset {} of {} is empty.", pick, a_race->GetFormEditorID());
+                return "";
+            }
+            auto* eyes = MatchEyes(a_race, sex, look.eyeStem);
+            auto* hair = look.haveHair ? NearestHairColour(a_race, sex, look.hair) : nullptr;
+
+            auto plan = fmt::format("race={};sex={};preset={};eyes={};hair={};skin={},{},{};src={};childEyes={};"
+                                    "childHair={:.3f},{:.3f},{:.3f}",
+                                    FormKey(a_race), sex, FormKey(preset), FormKey(eyes), FormKey(hair),
+                                    look.skin.red, look.skin.green, look.skin.blue, look.source, look.eyeStem,
+                                    look.hair.red, look.hair.green, look.hair.blue);
+            SKSE::log::info("GrowUp: {} -> {}", a_child->GetDisplayFullName(), plan);
+            return plan;
+        }
+
+        // Arrays this plugin allocated, so a re-apply frees its own and never
+        // one the record loader owns.
+        std::unordered_set<RE::BGSHeadPart**> g_ownedParts;
+
+        bool ApplyGrownLook(RE::StaticFunctionTag*, RE::TESNPC* a_slot, RE::BSFixedString a_plan) {
+            if (!a_slot || a_plan.empty()) {
+                return false;
+            }
+            auto plan = ParsePlan(a_plan.c_str());
+            auto* race = FromKey(plan["race"]) ? FromKey(plan["race"])->As<RE::TESRace>() : nullptr;
+            auto* preset = FromKey(plan["preset"]) ? FromKey(plan["preset"])->As<RE::TESNPC>() : nullptr;
+            auto* eyes = FromKey(plan["eyes"]) ? FromKey(plan["eyes"])->As<RE::BGSHeadPart>() : nullptr;
+            auto* hair = FromKey(plan["hair"]) ? FromKey(plan["hair"])->As<RE::BGSColorForm>() : nullptr;
+            const int sex = plan["sex"] == "1" ? 1 : 0;
+            if (!race || !preset) {
+                SKSE::log::warn("GrowUp: plan names a race or preset that is not loaded: {}", a_plan.c_str());
+                return false;
+            }
+
+            a_slot->race = race;
+            a_slot->originalRace = race;
+            if (sex == 1) {
+                a_slot->actorData.actorBaseFlags.set(RE::ACTOR_BASE_DATA::Flag::kFemale);
+            } else {
+                a_slot->actorData.actorBaseFlags.reset(RE::ACTOR_BASE_DATA::Flag::kFemale);
+            }
+
+            // Head parts: the preset's, with the eyes swapped for the child's.
+            std::vector<RE::BGSHeadPart*> parts;
+            for (std::int8_t i = 0; preset->headParts && i < preset->numHeadParts; ++i) {
+                auto* hp = preset->headParts[i];
+                if (!hp) {
+                    continue;
+                }
+                if (eyes && hp->type == RE::BGSHeadPart::HeadPartType::kEyes) {
+                    continue;
+                }
+                parts.push_back(hp);
+            }
+            if (eyes) {
+                parts.push_back(eyes);
+            }
+            if (g_ownedParts.erase(a_slot->headParts) > 0) {
+                RE::free(a_slot->headParts);
+            }
+            a_slot->headParts = nullptr;
+            a_slot->numHeadParts = 0;
+            if (!parts.empty()) {
+                auto* arr = RE::calloc<RE::BGSHeadPart*>(parts.size());
+                std::copy(parts.begin(), parts.end(), arr);
+                a_slot->headParts = arr;
+                a_slot->numHeadParts = static_cast<std::int8_t>(parts.size());
+                g_ownedParts.insert(arr);
+            }
+
+            // Face shape: the preset's sliders, exactly.
+            if (!a_slot->faceData) {
+                a_slot->faceData = RE::calloc<RE::TESNPC::FaceData>(1);
+            }
+            if (preset->faceData) {
+                *a_slot->faceData = *preset->faceData;
+            }
+
+            if (!a_slot->headRelatedData) {
+                a_slot->headRelatedData = new RE::TESNPC::HeadRelatedData();
+            }
+            a_slot->headRelatedData->hairColor = hair ? hair :
+                                                 (preset->headRelatedData ? preset->headRelatedData->hairColor : nullptr);
+            a_slot->headRelatedData->faceDetails = preset->headRelatedData ? preset->headRelatedData->faceDetails : nullptr;
+
+            // Skin: the child's own tone.
+            if (auto it = plan.find("skin"); it != plan.end()) {
+                int r = 0, g = 0, b = 0;
+                if (std::sscanf(it->second.c_str(), "%d,%d,%d", &r, &g, &b) == 3) {
+                    a_slot->bodyTintColor = RE::Color(static_cast<std::uint8_t>(r), static_cast<std::uint8_t>(g),
+                                                      static_cast<std::uint8_t>(b), 0);
+                }
+            }
+            a_slot->height = preset->height > 0.0f ? preset->height : 1.0f;
+            a_slot->weight = preset->weight;
+            if (auto* voice = race->defaultVoiceTypes[sex]) {
+                a_slot->voiceType = voice;
+            }
+            a_slot->faceNPC = nullptr;
+            SKSE::log::info("GrowUp: applied to {:08X}: {} head parts, race {}, {}.", a_slot->GetFormID(),
+                            parts.size(), race->GetFormEditorID(), sex == 1 ? "female" : "male");
+            return true;
+        }
+
+        // Brings a placed adult in line with its record: the race the record now
+        // says, and a fresh head if one is already drawn.
+        bool RefreshGrownBody(RE::StaticFunctionTag*, RE::Actor* a_adult) {
+            if (!a_adult) {
+                return false;
+            }
+            auto* npc = a_adult->GetActorBase();
+            auto* race = npc ? npc->race : nullptr;
+            if (!race) {
+                return false;
+            }
+            auto handle = a_adult->CreateRefHandle();
+            SKSE::GetTaskInterface()->AddTask([handle, race]() {
+                auto ref = handle.get();
+                auto* actor = ref ? ref->As<RE::Actor>() : nullptr;
+                if (!actor) {
+                    return;
+                }
+                if (actor->GetRace() != race) {
+                    if (actor->Is3DLoaded()) {
+                        actor->SwitchRace(race, false);
+                    } else {
+                        actor->GetActorRuntimeData().race = race;
+                    }
+                }
+                if (actor->Is3DLoaded()) {
+                    actor->DoReset3D(true);
+                }
+            });
+            return true;
+        }
+    }
+
+    bool RegisterFunctions(RE::BSScript::IVirtualMachine* a_vm) {
+        a_vm->RegisterFunction("GrownRaceFor", kScript, GrownRaceFor);
+        a_vm->RegisterFunction("PlanGrownLook", kScript, PlanGrownLook);
+        a_vm->RegisterFunction("ApplyGrownLook", kScript, ApplyGrownLook);
+        a_vm->RegisterFunction("RefreshGrownBody", kScript, RefreshGrownBody);
+        SKSE::log::info("Registered {}.GrownRaceFor, PlanGrownLook, ApplyGrownLook, RefreshGrownBody", kScript);
+        return true;
+    }
+}
