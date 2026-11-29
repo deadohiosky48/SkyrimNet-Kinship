@@ -1,5 +1,6 @@
 #include "PCH.h"
 
+#include "src/GrowUp.h"
 #include "src/KinshipPanel.h"
 #include "src/Natives.h"
 #include "src/Store.h"
@@ -41,6 +42,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse) {
     // verifies the effect of every native call and degrades when it did not
     // happen, so a missing registration costs the home anchor and nothing else.
     Kinship::Natives::Register(SKSE::GetPapyrusInterface());
+    Kinship::GrowUp::RegisterSerialization();
 
     // THIS DLL IS ENTIRELY OPTIONAL. The mod is fully functional without it -
     // the Papyrus half owns every piece of logic, and the in-game picker

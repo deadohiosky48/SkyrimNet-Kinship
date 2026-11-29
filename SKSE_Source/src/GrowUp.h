@@ -7,4 +7,7 @@ namespace RE::BSScript {
 namespace Kinship::GrowUp {
     // Registers the growing-up natives on SNKin_Native.
     bool RegisterFunctions(RE::BSScript::IVirtualMachine* a_vm);
+
+    // Keeps each slot's look in the co-save and wears it while a save loads.
+    void RegisterSerialization();
 }

@@ -6,6 +6,7 @@
 #include <cctype>
 #include <chrono>
 #include <cmath>
+#include <mutex>
 #include <new>
 #include <optional>
 #include <thread>
@@ -496,7 +497,7 @@ namespace Kinship::GrowUp {
                             skin.blue, haveSkin ? "" : " (the race has no skin-tone mask)");
         }
 
-        bool ApplyGrownLook(RE::StaticFunctionTag*, RE::TESNPC* a_slot, RE::BSFixedString a_plan) {
+        bool ApplyPlan(RE::TESNPC* a_slot, const std::string& a_plan) {
             if (!a_slot || a_plan.empty()) {
                 return false;
             }
@@ -615,6 +616,103 @@ namespace Kinship::GrowUp {
 
         // Brings a placed adult in line with its record: the race the record now
         // says, and a fresh head if one is already drawn.
+        // THE LOOK EACH SLOT WEARS IN THIS SAVE, kept in the co-save.
+        //
+        // Skyrim does not save a record's appearance, and the script re-applies
+        // it only once Papyrus runs after a load - by then the adult has been
+        // drawn from the bare slot record, which is male, and a grown daughter
+        // was a man for a few seconds. The co-save is read while the save
+        // loads, before anything is drawn, so the record is right first time.
+        std::mutex g_planLock;
+        std::unordered_map<RE::FormID, std::string> g_applied;  // slot -> plan it wears
+        std::unordered_set<RE::FormID> g_redraw;                // slots changed since last drawn
+
+        bool ApplyGrownLook(RE::StaticFunctionTag*, RE::TESNPC* a_slot, RE::BSFixedString a_plan) {
+            if (!a_slot || a_plan.empty()) {
+                return false;
+            }
+            const std::string plan(a_plan.c_str());
+            {
+                std::scoped_lock lock(g_planLock);
+                if (auto it = g_applied.find(a_slot->GetFormID()); it != g_applied.end() && it->second == plan) {
+                    return true;  // already worn since the load; nothing to redraw
+                }
+            }
+            if (!ApplyPlan(a_slot, plan)) {
+                return false;
+            }
+            std::scoped_lock lock(g_planLock);
+            g_applied[a_slot->GetFormID()] = plan;
+            g_redraw.insert(a_slot->GetFormID());
+            return true;
+        }
+
+        constexpr std::uint32_t kSaveId = 'SNKN';
+        constexpr std::uint32_t kGrownRecord = 'GROW';
+        constexpr std::uint32_t kGrownVersion = 1;
+
+        bool WriteString(SKSE::SerializationInterface* a_intfc, const std::string& a_text) {
+            const auto len = static_cast<std::uint32_t>(a_text.size());
+            return a_intfc->WriteRecordData(len) && (len == 0 || a_intfc->WriteRecordData(a_text.data(), len));
+        }
+
+        bool ReadString(SKSE::SerializationInterface* a_intfc, std::string& a_text) {
+            std::uint32_t len = 0;
+            if (!a_intfc->ReadRecordData(len) || len > 0x10000) {
+                return false;
+            }
+            a_text.resize(len);
+            return len == 0 || a_intfc->ReadRecordData(a_text.data(), len) == len;
+        }
+
+        void OnSave(SKSE::SerializationInterface* a_intfc) {
+            std::scoped_lock lock(g_planLock);
+            if (!a_intfc->OpenRecord(kGrownRecord, kGrownVersion)) {
+                SKSE::log::warn("GrowUp: could not open the co-save record.");
+                return;
+            }
+            a_intfc->WriteRecordData(static_cast<std::uint32_t>(g_applied.size()));
+            for (const auto& [id, plan] : g_applied) {
+                auto* slot = RE::TESForm::LookupByID(id);
+                WriteString(a_intfc, FormKey(slot));  // by plugin, so a changed load order still finds it
+                WriteString(a_intfc, plan);
+            }
+        }
+
+        void OnLoad(SKSE::SerializationInterface* a_intfc) {
+            std::uint32_t type = 0, version = 0, length = 0;
+            int applied = 0;
+            while (a_intfc->GetNextRecordInfo(type, version, length)) {
+                if (type != kGrownRecord || version != kGrownVersion) {
+                    continue;
+                }
+                std::uint32_t count = 0;
+                a_intfc->ReadRecordData(count);
+                for (std::uint32_t i = 0; i < count; ++i) {
+                    std::string key, plan;
+                    if (!ReadString(a_intfc, key) || !ReadString(a_intfc, plan)) {
+                        SKSE::log::warn("GrowUp: the co-save record is cut short.");
+                        break;
+                    }
+                    auto* slot = FromKey(key) ? FromKey(key)->As<RE::TESNPC>() : nullptr;
+                    if (slot && ApplyPlan(slot, plan)) {
+                        std::scoped_lock lock(g_planLock);
+                        g_applied[slot->GetFormID()] = plan;
+                        ++applied;
+                    } else {
+                        SKSE::log::warn("GrowUp: could not wear the saved look of slot {}.", key);
+                    }
+                }
+            }
+            SKSE::log::info("GrowUp: {} grown look(s) worn from the co-save before drawing.", applied);
+        }
+
+        void OnRevert(SKSE::SerializationInterface*) {
+            std::scoped_lock lock(g_planLock);
+            g_applied.clear();
+            g_redraw.clear();
+        }
+
         // TEST LOGGING (strip once grown faces are confirmed in play): once
         // the head is drawn, says how its skin is coloured and whether it
         // matches the body. A head on the single-colour face shader is set to
@@ -680,25 +778,36 @@ namespace Kinship::GrowUp {
             if (!race) {
                 return false;
             }
+            // Redrawn only when the look changed since it was last drawn: a look
+            // worn from the co-save was right before the adult appeared.
+            bool changed = false;
+            {
+                std::scoped_lock lock(g_planLock);
+                changed = g_redraw.erase(npc->GetFormID()) > 0;
+            }
             auto handle = a_adult->CreateRefHandle();
-            SKSE::GetTaskInterface()->AddTask([handle, race]() {
+            SKSE::GetTaskInterface()->AddTask([handle, race, changed]() {
                 auto ref = handle.get();
                 auto* actor = ref ? ref->As<RE::Actor>() : nullptr;
                 if (!actor) {
                     return;
                 }
+                bool redraw = changed;
                 if (actor->GetRace() != race) {
                     if (actor->Is3DLoaded()) {
                         actor->SwitchRace(race, false);
                     } else {
                         actor->GetActorRuntimeData().race = race;
                     }
+                    redraw = true;
                 }
-                if (actor->Is3DLoaded()) {
+                if (redraw && actor->Is3DLoaded()) {
                     actor->DoReset3D(true);
                 }
             });
-            CheckHeadTint(handle, 0);
+            if (changed) {
+                CheckHeadTint(handle, 0);
+            }
             return true;
         }
     }
@@ -710,5 +819,14 @@ namespace Kinship::GrowUp {
         a_vm->RegisterFunction("RefreshGrownBody", kScript, RefreshGrownBody);
         SKSE::log::info("Registered {}.GrownRaceFor, PlanGrownLook, ApplyGrownLook, RefreshGrownBody", kScript);
         return true;
+    }
+
+    void RegisterSerialization() {
+        auto* intfc = SKSE::GetSerializationInterface();
+        intfc->SetUniqueID(kSaveId);
+        intfc->SetSaveCallback(OnSave);
+        intfc->SetLoadCallback(OnLoad);
+        intfc->SetRevertCallback(OnRevert);
+        SKSE::log::info("GrowUp: co-save handlers registered.");
     }
 }
