@@ -6905,6 +6905,11 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
     If akKid != None && SourceOwnsGrowth(ChildSource(aiIdx)) && \
             StorageUtil.GetIntValue(akKid, "FW.Child.GrownUp", 0) == 1
         grown = True
+    ; OUR OWN VERDICT IS AS FINAL. A child this mod grew up has an adult body,
+    ; whatever the clock says after a stage length is changed - without this an
+    ; unloaded grown child would be aged back to adolescent and grown up again.
+    ElseIf JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".grownUp", 0) == 1
+        grown = True
     ; THE BODY FIRST, WHENEVER IT CAN ANSWER. It is direct evidence; every flag
     ; below it is a proxy, and a proxy that contradicts what the player is
     ; looking at is simply wrong.
@@ -6996,7 +7001,8 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
         JsonUtil.Save(StoreFile())
     EndIf
     If akKid != None && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".growPending", 0) == 1
-        If akKid.Is3DLoaded() && !akKid.IsChild()
+        If JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".grownUp", 0) == 1 \
+                || (akKid.Is3DLoaded() && !akKid.IsChild())
             ; Already an adult body - nothing to grow.
             JsonUtil.SetIntValue(StoreFile(), "child." + aiIdx + ".growPending", 0)
             JsonUtil.Save(StoreFile())
