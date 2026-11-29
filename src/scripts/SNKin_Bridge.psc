@@ -6171,6 +6171,7 @@ Actor Function GrowUp(Int aiIdx, Actor akKid) Global
         GrowUpFailed(aiIdx, "their looks could not be read - see SkyrimNetKinship.log.")
         Return None
     EndIf
+    plan = WithGrownBuild(aiIdx, plan)
     If !SNKin_Native.ApplyGrownLook(slot, plan)
         GrowUpFailed(aiIdx, "the adult look could not be applied - see SkyrimNetKinship.log.")
         Return None
@@ -6242,6 +6243,36 @@ Actor Function GrowUp(Int aiIdx, Actor akKid) Global
     Return adult
 EndFunction
 
+String Function WithGrownBuild(Int aiIdx, String asPlan) Global
+    { A grown child's build is their parents', not the face preset's: the
+      average weight of the parents this mod knows, written into the look
+      plan once so it never shifts when a parent's does. A plan that already
+      has one is returned unchanged. }
+    If StringUtil.Find(asPlan, ";weight=") >= 0
+        Return asPlan
+    EndIf
+    String f = StoreFile()
+    Float total = 0.0
+    Int n = 0
+    Actor mum = Game.GetFormEx(JsonUtil.GetIntValue(f, "child." + aiIdx + ".motherId", 0)) as Actor
+    Actor dad = Game.GetFormEx(JsonUtil.GetIntValue(f, "child." + aiIdx + ".fatherId", 0)) as Actor
+    If mum != None && mum.GetLeveledActorBase() != None
+        total += mum.GetLeveledActorBase().GetWeight()
+        n += 1
+    EndIf
+    If dad != None && dad.GetLeveledActorBase() != None
+        total += dad.GetLeveledActorBase().GetWeight()
+        n += 1
+    EndIf
+    Int weight = 50
+    If n > 0
+        weight = Math.Floor(total / n + 0.5)
+    EndIf
+    Diag(LOG_INFO(), JsonUtil.GetStringValue(f, "child." + aiIdx + ".name", "?") + \
+        " takes their parents' build: weight " + weight + " from " + n + " parent(s).")
+    Return asPlan + ";weight=" + weight
+EndFunction
+
 Function ReapplyGrownLooks() Global
     { Writes every grown child's look back onto their slot after a load, and
       brings the adult in line with it. }
@@ -6253,6 +6284,12 @@ Function ReapplyGrownLooks() Global
         Int s = JsonUtil.GetIntValue(f, "child." + i + ".grownSlot", -1)
         String plan = JsonUtil.GetStringValue(f, "child." + i + ".grownLook", "")
         If s >= 0 && plan != ""
+            String built = WithGrownBuild(i, plan)
+            If built != plan
+                plan = built
+                JsonUtil.SetStringValue(f, "child." + i + ".grownLook", plan)
+                JsonUtil.Save(f)
+            EndIf
             ActorBase slot = GrownSlotBase(s)
             If slot != None && SNKin_Native.ApplyGrownLook(slot, plan)
                 Actor a = Game.GetFormEx(JsonUtil.GetIntValue(f, "child." + i + ".refId", 0)) as Actor

@@ -595,7 +595,15 @@ namespace Kinship::GrowUp {
             }
             ApplyTints(a_slot, race, sex, preset);
             a_slot->height = preset->height > 0.0f ? preset->height : 1.0f;
-            a_slot->weight = preset->weight;
+            // Build: the parents' average, which the script writes into the
+            // plan; never the preset's, which runs from 0 to 100 at random.
+            a_slot->weight = 50.0f;
+            if (auto it = plan.find("weight"); it != plan.end()) {
+                float w = 50.0f;
+                if (std::sscanf(it->second.c_str(), "%f", &w) == 1) {
+                    a_slot->weight = std::clamp(w, 0.0f, 100.0f);
+                }
+            }
             if (auto* voice = race->defaultVoiceTypes[sex]) {
                 a_slot->voiceType = voice;
             }
