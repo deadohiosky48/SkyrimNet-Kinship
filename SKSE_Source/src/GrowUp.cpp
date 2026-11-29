@@ -289,6 +289,28 @@ namespace Kinship::GrowUp {
             return frd && frd->presetNPCs && !frd->presetNPCs->empty();
         }
 
+        // A preset with a complexion texture is drawn older or rougher than a
+        // young adult: vanilla's are the age-40 and age-50 wrinkle maps,
+        // weathered skin (which comes with a gash and bloodshot eyes) and
+        // freckles. Telling them apart by the record, not by editor ID, keeps
+        // this working for any race a mod adds.
+        bool IsYoungFace(const RE::TESNPC* a_preset) {
+            return a_preset && !(a_preset->headRelatedData && a_preset->headRelatedData->faceDetails);
+        }
+
+        // The first young face at or after a_start, wrapping round; the preset
+        // at a_start when the race has none (its complexion is dropped anyway).
+        RE::TESNPC* YoungPreset(RE::TESRace* a_race, int a_sex, std::uint32_t a_start) {
+            auto& presets = *a_race->faceRelatedData[a_sex]->presetNPCs;
+            const auto n = static_cast<std::uint32_t>(presets.size());
+            for (std::uint32_t k = 0; k < n; ++k) {
+                if (auto* p = presets[(a_start + k) % n]; IsYoungFace(p)) {
+                    return p;
+                }
+            }
+            return presets[a_start % n];
+        }
+
         RE::TESRace* Unvampire(RE::TESRace* a_race) {
             if (a_race && a_race->armorParentRace && a_race->armorParentRace != a_race) {
                 return a_race->armorParentRace;
@@ -354,7 +376,7 @@ namespace Kinship::GrowUp {
 
             auto& presets = *a_race->faceRelatedData[sex]->presetNPCs;
             const auto pick = static_cast<std::uint32_t>(a_seed < 0 ? -a_seed : a_seed) % presets.size();
-            auto* preset = presets[pick];
+            auto* preset = YoungPreset(a_race, sex, pick);
             if (!preset) {
                 SKSE::log::warn("GrowUp: preset {} of {} is empty.", pick, a_race->GetFormEditorID());
                 return "";
@@ -389,6 +411,23 @@ namespace Kinship::GrowUp {
                 SKSE::log::warn("GrowUp: plan names a race or preset that is not loaded: {}", a_plan.c_str());
                 return false;
             }
+            // A plan made before aged presets were passed over names one; take
+            // the next young face of the same race instead, the same way each load.
+            if (!IsYoungFace(preset) && UsableAdultRace(race, sex)) {
+                auto& presets = *race->faceRelatedData[sex]->presetNPCs;
+                std::uint32_t at = 0;
+                for (std::uint32_t i = 0; i < presets.size(); ++i) {
+                    if (presets[i] == preset) {
+                        at = i;
+                        break;
+                    }
+                }
+                if (auto* young = YoungPreset(race, sex, at); young && young != preset) {
+                    SKSE::log::info("GrowUp: preset {} has an aged or weathered face; using {} instead.",
+                                    FormKey(preset), FormKey(young));
+                    preset = young;
+                }
+            }
 
             a_slot->race = race;
             a_slot->originalRace = race;
@@ -406,6 +445,10 @@ namespace Kinship::GrowUp {
                     continue;
                 }
                 if (eyes && hp->type == RE::BGSHeadPart::HeadPartType::kEyes) {
+                    continue;
+                }
+                // A child does not come out of growing up with a scar.
+                if (hp->type == RE::BGSHeadPart::HeadPartType::kScar) {
                     continue;
                 }
                 parts.push_back(hp);
@@ -439,7 +482,9 @@ namespace Kinship::GrowUp {
             }
             a_slot->headRelatedData->hairColor = hair ? hair :
                                                  (preset->headRelatedData ? preset->headRelatedData->hairColor : nullptr);
-            a_slot->headRelatedData->faceDetails = preset->headRelatedData ? preset->headRelatedData->faceDetails : nullptr;
+            // Never the preset's complexion: in vanilla those are the age-40 and
+            // age-50 wrinkle maps, weathered skin and freckles a child never had.
+            a_slot->headRelatedData->faceDetails = nullptr;
 
             // Skin: the child's own tone.
             if (auto it = plan.find("skin"); it != plan.end()) {
