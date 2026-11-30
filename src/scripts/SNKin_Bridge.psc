@@ -320,7 +320,28 @@ Function RegisterEvents()
     ; costs nothing, and gating on HasBfng here would miss a mid-playthrough
     ; install, since registrations are rebuilt on every load anyway.
     RegisterForModEvent("BeeingFemaleLabor", "OnBfLabor")
+    ; Our own: a grown child's bio rewrite, on a stack of its own.
+    RegisterForModEvent("SNKin_RefreshBio", "OnRefreshBio")
 EndFunction
+
+Event OnRefreshBio(Form akWho)
+    { Asks SkyrimNet to rewrite a grown child's own bio. UpdateActorDynamicBio
+      is a blocking LLM call, so it runs here, on the mod event's own stack,
+      never inside a sweep. The short wait lets the succession and the
+      "has grown up" event land first, so the rewrite sees both. }
+    Actor who = akWho as Actor
+    If who == None
+        Return
+    EndIf
+    Utility.Wait(10.0)
+    String changed = SkyrimNetApi.UpdateActorDynamicBio(who)
+    ; TEST LOGGING: what SkyrimNet changed, or that it changed nothing.
+    If changed == ""
+        Diag(LOG_WARN(), who.GetDisplayName() + "'s bio was not rewritten (SkyrimNet returned nothing).")
+    Else
+        Diag(LOG_INFO(), who.GetDisplayName() + "'s bio rewritten for growing up: " + changed)
+    EndIf
+EndEvent
 
 Function RegisterDecorators()
     { RegisterDecorator returns a status int. Log it: ignoring the return is
@@ -6304,9 +6325,7 @@ Actor Function GrowUp(Int aiIdx, Actor akKid) Global
     ; carries over with the identity and still calls them a child; the bio's
     ; grown-up line corrects that on every render, and this puts the day
     ; itself in their history for memories and SkyrimNet's own bio updates.
-    If nm != ""
-        SkyrimNetApi.RegisterPersistentEvent(nm + " has grown up and is an adult now, no longer a child.", adult)
-    EndIf
+    AnnounceGrownUp(aiIdx, adult)
     Diag(LOG_INFO(), nm + " has grown up into an adult body (slot " + slotIdx + ", " + \
         grownRace.GetName() + ").")
     Debug.Notification(nm + " has grown up.")
@@ -6343,9 +6362,33 @@ String Function WithGrownBuild(Int aiIdx, String asPlan) Global
     Return asPlan + ";weight=" + weight
 EndFunction
 
+Function AnnounceGrownUp(Int aiIdx, Actor akAdult) Global
+    { Tells SkyrimNet, once per child, that they have grown up: a persistent
+      event for their history, then a rewrite of their own bio. The bio
+      SkyrimNet wrote during childhood carries over with the identity and its
+      summary still calls them a child; the prompt's grown-up line corrects
+      the conversation but not that stored text. }
+    String f = StoreFile()
+    If akAdult == None || JsonUtil.GetIntValue(f, "child." + aiIdx + ".grownAnnounced", 0) == 1
+        Return
+    EndIf
+    String nm = JsonUtil.GetStringValue(f, "child." + aiIdx + ".name", "")
+    If nm != ""
+        SkyrimNetApi.RegisterPersistentEvent(nm + " has grown up and is an adult now, no longer a child.", akAdult)
+    EndIf
+    JsonUtil.SetIntValue(f, "child." + aiIdx + ".grownAnnounced", 1)
+    JsonUtil.Save(f)
+    Int h = ModEvent.Create("SNKin_RefreshBio")
+    If h
+        ModEvent.PushForm(h, akAdult)
+        ModEvent.Send(h)
+    EndIf
+EndFunction
+
 Function ReapplyGrownLooks() Global
     { Writes every grown child's look back onto their slot after a load, and
-      brings the adult in line with it. }
+      brings the adult in line with it. Also announces any grown child from
+      before AnnounceGrownUp existed. }
     String f = StoreFile()
     Int n = JsonUtil.StringListCount(f, "roster")
     Int done = 0
@@ -6365,6 +6408,9 @@ Function ReapplyGrownLooks() Global
                 Actor a = Game.GetFormEx(JsonUtil.GetIntValue(f, "child." + i + ".refId", 0)) as Actor
                 If a != None
                     SNKin_Native.RefreshGrownBody(a)
+                    If JsonUtil.GetIntValue(f, "child." + i + ".grownUp", 0) == 1
+                        AnnounceGrownUp(i, a)
+                    EndIf
                 EndIf
                 done += 1
             Else
