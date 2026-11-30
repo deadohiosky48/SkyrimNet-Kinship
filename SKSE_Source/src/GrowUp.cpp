@@ -698,13 +698,17 @@ namespace Kinship::GrowUp {
                     if (slot && ApplyPlan(slot, plan)) {
                         std::scoped_lock lock(g_planLock);
                         g_applied[slot->GetFormID()] = plan;
+                        // The adult may already be drawn from the bare slot:
+                        // the co-save is read after the cell has started
+                        // loading, not before. RedrawAfterLoad redraws those.
+                        g_redraw.insert(slot->GetFormID());
                         ++applied;
                     } else {
                         SKSE::log::warn("GrowUp: could not wear the saved look of slot {}.", key);
                     }
                 }
             }
-            SKSE::log::info("GrowUp: {} grown look(s) worn from the co-save before drawing.", applied);
+            SKSE::log::info("GrowUp: {} grown look(s) worn from the co-save.", applied);
         }
 
         void OnRevert(SKSE::SerializationInterface*) {
@@ -819,6 +823,43 @@ namespace Kinship::GrowUp {
         a_vm->RegisterFunction("RefreshGrownBody", kScript, RefreshGrownBody);
         SKSE::log::info("Registered {}.GrownRaceFor, PlanGrownLook, ApplyGrownLook, RefreshGrownBody", kScript);
         return true;
+    }
+
+    void RedrawAfterLoad() {
+        // A GROWN DAUGHTER STAYED A MAN. The co-save put her look on the slot,
+        // but she had been drawn from the bare slot first, and the script's
+        // pass after the load saw the look already worn and skipped the redraw.
+        // Every grown adult on screen once the load finishes is redrawn here;
+        // one whose body is still loading stays marked for the script's pass.
+        SKSE::GetTaskInterface()->AddTask([]() {
+            auto* lists = RE::ProcessLists::GetSingleton();
+            if (!lists) {
+                return;
+            }
+            int redrawn = 0;
+            for (auto& handle : lists->highActorHandles) {
+                auto actor = handle.get();
+                auto* npc = actor ? actor->GetActorBase() : nullptr;
+                if (!npc || !actor->Is3DLoaded()) {
+                    continue;
+                }
+                {
+                    std::scoped_lock lock(g_planLock);
+                    if (g_redraw.erase(npc->GetFormID()) == 0) {
+                        continue;
+                    }
+                }
+                if (npc->race && actor->GetRace() != npc->race) {
+                    actor->SwitchRace(npc->race, false);
+                }
+                actor->DoReset3D(true);
+                ++redrawn;
+                // TEST LOGGING
+                SKSE::log::info("GrowUp: redrew {} after the load ({:08X}).", actor->GetDisplayFullName(),
+                                npc->GetFormID());
+            }
+            SKSE::log::info("GrowUp: {} grown adult(s) on screen redrawn after the load.", redrawn);
+        });
     }
 
     void RegisterSerialization() {

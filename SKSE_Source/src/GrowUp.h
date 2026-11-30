@@ -10,4 +10,7 @@ namespace Kinship::GrowUp {
 
     // Keeps each slot's look in the co-save and wears it while a save loads.
     void RegisterSerialization();
+
+    // Redraws grown adults already on screen once a save has finished loading.
+    void RedrawAfterLoad();
 }

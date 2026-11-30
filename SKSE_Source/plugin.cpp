@@ -27,6 +27,8 @@ namespace {
         // until Papyrus has run a sweep.
         if (a_msg->type == SKSE::MessagingInterface::kDataLoaded) {
             Kinship::Panel::Register();
+        } else if (a_msg->type == SKSE::MessagingInterface::kPostLoadGame) {
+            Kinship::GrowUp::RedrawAfterLoad();
         }
     }
 }
