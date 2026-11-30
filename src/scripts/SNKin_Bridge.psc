@@ -7043,6 +7043,28 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
             && !SourceOwnsGrowth(ChildSource(aiIdx))
         JsonUtil.SetIntValue(StoreFile(), "child." + aiIdx + ".growPending", 1)
         JsonUtil.Save(StoreFile())
+    ; CAUGHT UP: A CHILD WHO CROSSED BEFORE GROWING UP EXISTED. Life stages
+    ; shipped before adult bodies did, so a child of ours could reach adult in
+    ; the record and keep the child body they had, waiting for a way to carry
+    ; their history across. The crossing above has already happened for them
+    ; and will never happen again. The race is the test, not the record: it is
+    ; read without 3D, and an actor on an adult race is an adult whatever their
+    ; history, so everyone genuinely grown is still left exactly as they are.
+    ; ONE PER SWEEP-ISH, by game time, so a save holding ten of them does not
+    ; spawn ten adults and ten notices in a single pass.
+    ElseIf want == STAGE_ADULT() && have == STAGE_ADULT() && akKid != None \
+            && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".ourSpawn", 0) == 1 \
+            && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".grownUp", 0) != 1 \
+            && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".growPending", 0) != 1 \
+            && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".growFailed", 0) != 1 \
+            && !SourceOwnsGrowth(ChildSource(aiIdx)) \
+            && akKid.GetRace() != None && akKid.GetRace().IsChildRace() \
+            && Utility.GetCurrentGameTime() - StorageUtil.GetFloatValue(None, "SNKin_GrowCatchupAt", 0.0) >= 0.02
+        StorageUtil.SetFloatValue(None, "SNKin_GrowCatchupAt", Utility.GetCurrentGameTime())
+        JsonUtil.SetIntValue(StoreFile(), "child." + aiIdx + ".growPending", 1)
+        JsonUtil.Save(StoreFile())
+        Diag(LOG_INFO(), JsonUtil.GetStringValue(StoreFile(), "child." + aiIdx + ".name", "?") + \
+            " reached adult before growing up existed and still has a child's body - growing them up now.")
     EndIf
     If akKid != None && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".growPending", 0) == 1
         If JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".grownUp", 0) == 1 \
