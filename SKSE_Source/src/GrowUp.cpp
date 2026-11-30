@@ -497,6 +497,11 @@ namespace Kinship::GrowUp {
                             skin.blue, haveSkin ? "" : " (the race has no skin-tone mask)");
         }
 
+        // Each slot's race and sex as the game first loaded it, before any plan
+        // changed them: what distributors dressed it as. Records are not
+        // reloaded between saves, so this is taken once per session.
+        std::unordered_map<RE::FormID, std::pair<RE::TESRace*, bool>> g_startedAs;
+
         bool ApplyPlan(RE::TESNPC* a_slot, const std::string& a_plan) {
             if (!a_slot || a_plan.empty()) {
                 return false;
@@ -526,6 +531,39 @@ namespace Kinship::GrowUp {
                     SKSE::log::info("GrowUp: preset {} has an aged or weathered face; using {} instead.",
                                     FormKey(preset), FormKey(young));
                     preset = young;
+                }
+            }
+
+            // HANDED OUT FOR A MAN WHO IS NOT THERE.
+            //
+            // Distributors like SPID dress every record once at startup, by its
+            // race and sex - and every slot starts as a male Nord. Racial Skin
+            // Variance gave each slot a male Nord body skin and a male Nord head
+            // texture, so a grown daughter wore both. When the plan is not what
+            // the slot was at startup, she gets her race's own skin, and RSV is
+            // told to leave her alone (it resets its own head textures when it
+            // finds RSVignore). Looked up by name, so nothing depends on RSV.
+            RE::TESRace* startRace = nullptr;
+            bool         startFemale = false;
+            {
+                auto [it, fresh] = g_startedAs.try_emplace(
+                    a_slot->GetFormID(), a_slot->race,
+                    a_slot->actorData.actorBaseFlags.all(RE::ACTOR_BASE_DATA::Flag::kFemale));
+                startRace = it->second.first;
+                startFemale = it->second.second;
+            }
+            if (race != startRace || (sex == 1) != startFemale) {
+                if (a_slot->skin) {
+                    // TEST LOGGING
+                    SKSE::log::info("GrowUp: {:08X} drops the skin {} it was given at startup.", a_slot->GetFormID(),
+                                    FormKey(a_slot->skin));
+                }
+                a_slot->skin = nullptr;
+                if (auto* ignore = RE::TESForm::LookupByEditorID<RE::BGSKeyword>("RSVignore");
+                    ignore && !a_slot->HasKeyword(ignore)) {
+                    a_slot->AddKeyword(ignore);
+                    // TEST LOGGING
+                    SKSE::log::info("GrowUp: {:08X} marked RSVignore.", a_slot->GetFormID());
                 }
             }
 
