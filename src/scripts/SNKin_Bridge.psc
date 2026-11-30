@@ -6125,6 +6125,69 @@ Int Function FreeGrownSlot() Global
     Return -1
 EndFunction
 
+Int Function FmrTrainingStatus(Int aiIdx) Global
+    { Fertility Mode's PlayerChildTrainingStatus for this child: 0 at home,
+      1 in training, 2 a trained adult, 3 adopted into a Hearthfire house.
+      -1 when it cannot be read. Found by NAME, as everywhere else, because
+      FMR shifts its arrays when a child is removed. }
+    _JSW_BB_Storage fmr = ResolveStorage()
+    If fmr == None
+        Return -1
+    EndIf
+    String[] names = fmr.PlayerChildName
+    Int[] status = fmr.PlayerChildTrainingStatus
+    If !names || !status
+        Return -1
+    EndIf
+    Int i = names.Find(JsonUtil.GetStringValue(StoreFile(), "child." + aiIdx + ".name", ""))
+    If i < 0 || i >= status.Length
+        Return -1
+    EndIf
+    Return status[i]
+EndFunction
+
+Bool Function WeGrowThem(Int aiIdx) Global
+    { Whether reaching adult gives this child an adult body from us.
+
+      A child we spawned, always. A child Fertility Mode spawned, only while
+      FMR still has them at home (status 0): one in training or trained is
+      becoming an adult FMR's own way and gets their adult from it, and one FMR
+      gave to a Hearthfire house is held by that house's adoption quest, which
+      would be left pointing at a deleted child. Unreadable status is a no -
+      a second adult for a child FMR is training is worse than a late one.
+      Never one whose fertility mod runs the childhood, and never an adopted
+      child of the world's: those are persistent NPCs we do not replace. }
+    If SourceOwnsGrowth(ChildSource(aiIdx)) || IsAdopted(aiIdx)
+        Return False
+    EndIf
+    If JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".ourSpawn", 0) == 1
+        Return True
+    EndIf
+    If ChildSource(aiIdx) != SRC_FMR()
+        Return False
+    EndIf
+    Int st = FmrTrainingStatus(aiIdx)
+    If st == 0
+        Return True
+    EndIf
+    ; TEST LOGGING: once per child per session, why they were left to FMR.
+    String skipKey = "SNKin_GrowSkipLogged." + aiIdx
+    If StorageUtil.GetIntValue(None, skipKey, 0) != 1
+        StorageUtil.SetIntValue(None, skipKey, 1)
+        String why = "Fertility Mode's status could not be read (not in its list under this name?)"
+        If st == 1
+            why = "Fertility Mode has them in training"
+        ElseIf st == 2
+            why = "Fertility Mode has them as a trained adult"
+        ElseIf st == 3
+            why = "Fertility Mode gave them to a Hearthfire house"
+        EndIf
+        Diag(LOG_INFO(), JsonUtil.GetStringValue(StoreFile(), "child." + aiIdx + ".name", "?") + \
+            " is not grown up by Kinship: " + why + " (status " + st + ").")
+    EndIf
+    Return False
+EndFunction
+
 Function GrowUpFailed(Int aiIdx, String asWhy) Global
     { Gives up on this child's adult body, says why, and leaves them as they
       are - still an adult in the record, as before growing up existed. }
@@ -7033,14 +7096,13 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
         akKid = SpawnOwnedChild(aiIdx)
     EndIf
 
-    ; GROWING UP: a child this mod gave a body, reaching adult, gets an adult
-    ; body. Only on the crossing itself - have was below adult and is a real
-    ; stage, not the -1 of a first backfill - so everyone already an adult when
-    ; this arrived stays exactly as they are. Pending until it succeeds or
+    ; GROWING UP: a child reaching adult gets an adult body when WeGrowThem -
+    ; ours, or Fertility Mode's while FMR has them at home rather than in
+    ; training. Only on the crossing itself - have was below adult and is a
+    ; real stage, not the -1 of a first backfill. Pending until it succeeds or
     ; fails for good, so a sweep that cannot do it yet does not lose it.
     If want == STAGE_ADULT() && have >= 0 && have < STAGE_ADULT() \
-            && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".ourSpawn", 0) == 1 \
-            && !SourceOwnsGrowth(ChildSource(aiIdx))
+            && WeGrowThem(aiIdx)
         JsonUtil.SetIntValue(StoreFile(), "child." + aiIdx + ".growPending", 1)
         JsonUtil.Save(StoreFile())
     ; CAUGHT UP: A CHILD WHO CROSSED BEFORE GROWING UP EXISTED. Life stages
@@ -7052,14 +7114,15 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
     ; history, so everyone genuinely grown is still left exactly as they are.
     ; ONE PER SWEEP-ISH, by game time, so a save holding ten of them does not
     ; spawn ten adults and ten notices in a single pass.
+    ; WeGrowThem LAST: it reads Fertility Mode's arrays, and the cheap tests
+    ; before it settle most of the roster first.
     ElseIf want == STAGE_ADULT() && have == STAGE_ADULT() && akKid != None \
-            && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".ourSpawn", 0) == 1 \
             && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".grownUp", 0) != 1 \
             && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".growPending", 0) != 1 \
             && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".growFailed", 0) != 1 \
-            && !SourceOwnsGrowth(ChildSource(aiIdx)) \
             && akKid.GetRace() != None && akKid.GetRace().IsChildRace() \
-            && Utility.GetCurrentGameTime() - StorageUtil.GetFloatValue(None, "SNKin_GrowCatchupAt", 0.0) >= 0.02
+            && Utility.GetCurrentGameTime() - StorageUtil.GetFloatValue(None, "SNKin_GrowCatchupAt", 0.0) >= 0.02 \
+            && WeGrowThem(aiIdx)
         StorageUtil.SetFloatValue(None, "SNKin_GrowCatchupAt", Utility.GetCurrentGameTime())
         JsonUtil.SetIntValue(StoreFile(), "child." + aiIdx + ".growPending", 1)
         JsonUtil.Save(StoreFile())
@@ -7067,8 +7130,11 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
             " reached adult before growing up existed and still has a child's body - growing them up now.")
     EndIf
     If akKid != None && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".growPending", 0) == 1
+        ; THE RACE TOO, not only the loaded body: it answers unloaded, and an
+        ; actor on an adult race - a trained adult FMR summoned - is grown.
         If JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".grownUp", 0) == 1 \
-                || (akKid.Is3DLoaded() && !akKid.IsChild())
+                || (akKid.Is3DLoaded() && !akKid.IsChild()) \
+                || (akKid.GetRace() != None && !akKid.GetRace().IsChildRace())
             ; Already an adult body - nothing to grow.
             JsonUtil.SetIntValue(StoreFile(), "child." + aiIdx + ".growPending", 0)
             JsonUtil.Save(StoreFile())
