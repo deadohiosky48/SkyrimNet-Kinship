@@ -368,14 +368,7 @@ EndFunction
 Function ReleaseForFollowing(Actor akWho, String asWhy) Global
     { Takes our home package off someone who is going with the player. The
       anchor marker stays, so "Send home" still knows the way back. }
-    Int before = ActorUtil.CountPackageOverride(akWho)
     UnpinFromHome(akWho)
-    Int after = ActorUtil.CountPackageOverride(akWho)
-    ; TEST LOGGING: only when something actually came off.
-    If after < before
-        Diag(LOG_INFO(), akWho.GetDisplayName() + " is " + asWhy + \
-            "; Kinship's home package is off them (" + after + " override(s) left).")
-    EndIf
 EndFunction
 
 Event OnRefreshBio(Form akWho)
@@ -389,11 +382,8 @@ Event OnRefreshBio(Form akWho)
     EndIf
     Utility.Wait(10.0)
     String changed = SkyrimNetApi.UpdateActorDynamicBio(who)
-    ; TEST LOGGING: what SkyrimNet changed, or that it changed nothing.
     If changed == ""
         Diag(LOG_WARN(), who.GetDisplayName() + "'s bio was not rewritten (SkyrimNet returned nothing).")
-    Else
-        Diag(LOG_INFO(), who.GetDisplayName() + "'s bio rewritten for growing up: " + changed)
     EndIf
 EndEvent
 
@@ -6257,26 +6247,7 @@ Bool Function WeGrowThem(Int aiIdx) Global
     If ChildSource(aiIdx) != SRC_FMR()
         Return False
     EndIf
-    Int st = FmrTrainingStatus(aiIdx)
-    If st == 0
-        Return True
-    EndIf
-    ; TEST LOGGING: once per child per session, why they were left to FMR.
-    String skipKey = "SNKin_GrowSkipLogged." + aiIdx
-    If StorageUtil.GetIntValue(None, skipKey, 0) != 1
-        StorageUtil.SetIntValue(None, skipKey, 1)
-        String why = "Fertility Mode's status could not be read (not in its list under this name?)"
-        If st == 1
-            why = "Fertility Mode has them in training"
-        ElseIf st == 2
-            why = "Fertility Mode has them as a trained adult"
-        ElseIf st == 3
-            why = "Fertility Mode gave them to a Hearthfire house"
-        EndIf
-        Diag(LOG_INFO(), JsonUtil.GetStringValue(StoreFile(), "child." + aiIdx + ".name", "?") + \
-            " is not grown up by Kinship: " + why + " (status " + st + ").")
-    EndIf
-    Return False
+    Return FmrTrainingStatus(aiIdx) == 0
 EndFunction
 
 Function GrowUpFailed(Int aiIdx, String asWhy) Global

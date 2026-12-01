@@ -106,8 +106,6 @@ namespace Kinship::SaveCopy {
             SKSE::log::warn("SaveCopy: could not write the store into the co-save.");
             return;
         }
-        // TEST LOGGING
-        SKSE::log::info("SaveCopy: kept {} ({} bytes) with the save.", name, textLen);
     }
 
     void Load(SKSE::SerializationInterface* a_intfc, std::uint32_t a_version, std::uint32_t) {

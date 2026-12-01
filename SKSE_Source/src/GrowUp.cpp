@@ -5,12 +5,10 @@
 
 #include <algorithm>
 #include <cctype>
-#include <chrono>
 #include <cmath>
 #include <mutex>
 #include <new>
 #include <optional>
-#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -332,9 +330,6 @@ namespace Kinship::GrowUp {
                 pool.emplace_back(Lower(FormKey(hp)), hp);
             }
             std::sort(pool.begin(), pool.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-            // TEST LOGGING
-            SKSE::log::info("GrowUp: {} modded {} hair style(s) for {}.", pool.size(), a_sex == 1 ? "female" : "male",
-                            a_race->GetFormEditorID());
             return pool.empty() ? nullptr : pool[a_seed % pool.size()].second;
         }
 
@@ -491,9 +486,6 @@ namespace Kinship::GrowUp {
                 rest.remove_prefix(semi + 1);
             }
             out += ";hairStyle=" + FormKey(style);
-            // TEST LOGGING
-            SKSE::log::info("GrowUp: {:08X} wears the hair style {}.", a_slot->GetFormID(),
-                            style ? FormKey(style) : std::string("of its face preset (no hair mod has one)"));
             return out;
         }
 
@@ -655,17 +647,10 @@ namespace Kinship::GrowUp {
                 startFemale = it->second.second;
             }
             if (race != startRace || (sex == 1) != startFemale) {
-                if (a_slot->skin) {
-                    // TEST LOGGING
-                    SKSE::log::info("GrowUp: {:08X} drops the skin {} it was given at startup.", a_slot->GetFormID(),
-                                    FormKey(a_slot->skin));
-                }
                 a_slot->skin = nullptr;
                 if (auto* ignore = RE::TESForm::LookupByEditorID<RE::BGSKeyword>("RSVignore");
                     ignore && !a_slot->HasKeyword(ignore)) {
                     a_slot->AddKeyword(ignore);
-                    // TEST LOGGING
-                    SKSE::log::info("GrowUp: {:08X} marked RSVignore.", a_slot->GetFormID());
                 }
             }
 
@@ -870,62 +855,6 @@ namespace Kinship::GrowUp {
             g_redraw.clear();
         }
 
-        // TEST LOGGING (strip once grown faces are confirmed in play): once
-        // the head is drawn, says how its skin is coloured and whether it
-        // matches the body. A head on the single-colour face shader is set to
-        // the body's tint when it is not already; any other shader is only
-        // reported, since its colour comes from the tint layers.
-        void CheckHeadTint(RE::ObjectRefHandle a_handle, int a_try) {
-            std::thread([a_handle, a_try]() {
-                std::this_thread::sleep_for(std::chrono::seconds(3));
-                SKSE::GetTaskInterface()->AddTask([a_handle, a_try]() {
-                    auto ref = a_handle.get();
-                    auto* actor = ref ? ref->As<RE::Actor>() : nullptr;
-                    if (!actor) {
-                        return;
-                    }
-                    auto* head = actor->Is3DLoaded() ?
-                                     actor->GetHeadPartObject(RE::BGSHeadPart::HeadPartType::kFace) : nullptr;
-                    auto* geom = head ? head->AsGeometry() : nullptr;
-                    if (!geom) {
-                        if (a_try < 5) {
-                            CheckHeadTint(a_handle, a_try + 1);
-                        } else {
-                            SKSE::log::info("GrowUp: {} has no head drawn to check.", actor->GetDisplayFullName());
-                        }
-                        return;
-                    }
-                    auto* npc = actor->GetActorBase();
-                    const auto body = npc ? npc->bodyTintColor : RE::Color();
-                    auto* prop = netimmerse_cast<RE::BSLightingShaderProperty*>(
-                        geom->GetGeometryRuntimeData().shaderProperty.get());
-                    auto* mat = prop ? static_cast<RE::BSLightingShaderMaterialBase*>(prop->material) : nullptr;
-                    if (!mat) {
-                        SKSE::log::info("GrowUp: {}'s head has no lighting material.", actor->GetDisplayFullName());
-                        return;
-                    }
-                    const auto feature = mat->GetFeature();
-                    if (feature == RE::BSShaderMaterial::Feature::kFaceGenRGBTint) {
-                        auto* tint = static_cast<RE::BSLightingShaderMaterialFacegenTint*>(mat);
-                        const RE::NiColor want(body.red / 255.0f, body.green / 255.0f, body.blue / 255.0f);
-                        SKSE::log::info("GrowUp: {}'s head uses the single-colour face shader, tint {:.3f},{:.3f},{:.3f};"
-                                        " body {},{},{}.", actor->GetDisplayFullName(), tint->tintColor.red,
-                                        tint->tintColor.green, tint->tintColor.blue, body.red, body.green, body.blue);
-                        if (std::abs(tint->tintColor.red - want.red) > 0.01f ||
-                            std::abs(tint->tintColor.green - want.green) > 0.01f ||
-                            std::abs(tint->tintColor.blue - want.blue) > 0.01f) {
-                            tint->tintColor = want;
-                            SKSE::log::info("GrowUp: set {}'s head tint to the body's.", actor->GetDisplayFullName());
-                        }
-                    } else {
-                        SKSE::log::info("GrowUp: {}'s head uses shader feature {}; body tint {},{},{}.",
-                                        actor->GetDisplayFullName(), static_cast<int>(feature), body.red, body.green,
-                                        body.blue);
-                    }
-                });
-            }).detach();
-        }
-
         bool RefreshGrownBody(RE::StaticFunctionTag*, RE::Actor* a_adult) {
             if (!a_adult) {
                 return false;
@@ -962,9 +891,6 @@ namespace Kinship::GrowUp {
                     actor->DoReset3D(true);
                 }
             });
-            if (changed) {
-                CheckHeadTint(handle, 0);
-            }
             return true;
         }
     }
@@ -1009,9 +935,6 @@ namespace Kinship::GrowUp {
                 }
                 actor->DoReset3D(true);
                 ++redrawn;
-                // TEST LOGGING
-                SKSE::log::info("GrowUp: redrew {} after the load ({:08X}).", actor->GetDisplayFullName(),
-                                npc->GetFormID());
             }
             SKSE::log::info("GrowUp: {} grown adult(s) on screen redrawn after the load.", redrawn);
         });

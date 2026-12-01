@@ -106,6 +106,17 @@ Two independent add-ons sit on top, both off by default:
 The F1 panel corrects any child's stage, name, and parents by hand, and can
 give a body to a child that Fertility Mode named but never spawned.
 
+**A child who reaches adult grows up** — on their own, with nothing to press.
+They get a real adult body of their parents' race, with a young face from that
+race's presets, the child's own eyes, hair colour and skin tone, their parents'
+build, and a hair style from your hair mods (vanilla only when no hair mod has
+one for them). It works with any fertility mod or none: Kinship reads the
+child's looks from the face the game draws for them. Fertility Mode children it
+grows up are the ones still at home; a child Fertility Mode sent to train, or
+gave to a Hearthfire house, stays Fertility Mode's. Once grown, where they live
+and whether they follow you are up to you and SeverActions — Kinship no longer
+sends them home.
+
 **A grown child remembers their childhood** with SkyrimNet 1.3.1 or newer.
 Growing up swaps the child for a new adult actor; Kinship tells SkyrimNet the
 two are the same person, so their memories, diary and bio carry over. Children
@@ -148,14 +159,19 @@ Install the archive from
 mod manager, then **restart the game fully** — a save reload reuses cached
 scripts and will run the old ones.
 
-The archive is complete: the ESP is prebuilt and ESL-flagged, and the optional
-SKSE panel is included. There is no manual build step.
+The archive is complete: the ESP is prebuilt and ESL-flagged, and the SKSE
+plugin (`SkyrimNetKinship.dll`) is included. There is no manual build step.
+
+**The SKSE plugin is required from 1.11.0.** It builds a grown child's adult
+body, and it keeps a copy of Kinship's records inside each save, so loading an
+earlier save brings the records back to where that save was. Saves made before
+1.11.0 carry no copy; the first one you make with it does.
 
 ### Requirements
 
 | | |
 |---|---|
-| **SKSE64** | required |
+| **SKSE64** | required, along with the included SKSE plugin |
 | **PapyrusUtil SE** | required — `StorageUtil`, `JsonUtil` and `MiscUtil` are the entire storage layer |
 | **SkyrimNet** | required in practice; this mod exists to feed it. 1.3.1 or newer lets a grown child keep their childhood memories |
 | **A fertility mod** | soft — **Fertility Mode Reloaded**, **Fertility Mode v3**, or **Beeing Female NG**. Only *birth capture* needs one. Without any of them the rest still runs: adopted children, records, life stages, homes, the panel and the decorator all work, and no plugin here masters a fertility mod |
@@ -396,6 +412,8 @@ general child count on offer.
 |---|---|---|
 | `StorageUtil.json` co-save | Ints, Floats, Forms only | these survive a save reload |
 | `StorageUtilData/SNKin_Parentage.json` | every string | StorageUtil **strings do not survive a reload** — this cost the sibling Romantasy mod its entire disposition history before it was found |
+| SKSE co-save, record `STOR` | a copy of that file, taken on every save | the file lives outside the save; the copy is written back while a save loads, so an earlier save brings back its own records |
+| SKSE co-save, record `GROW` | each grown adult's look | worn again before the adult is drawn |
 
 Children are keyed by their position in **our own roster** — a list we only ever
 append to. Not FMR's index, because `PlayerChildRemove` shifts every later entry
