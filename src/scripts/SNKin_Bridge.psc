@@ -322,6 +322,57 @@ Function RegisterEvents()
     RegisterForModEvent("BeeingFemaleLabor", "OnBfLabor")
     ; Our own: a grown child's bio rewrite, on a stack of its own.
     RegisterForModEvent("SNKin_RefreshBio", "OnRefreshBio")
+    ; SeverActions announces a recruit, follow or wait so that mods holding
+    ; the actor can let go first. Pushes String, String, Float, Form.
+    RegisterForModEvent("SeverActions_FollowerCalledByPlayer", "OnFollowerCalled")
+EndFunction
+
+Event OnFollowerCalled(String asEventName, String asVerb, Float afArg, Form akWho)
+    { Lets go of one of ours the moment SeverActions calls them. Our home
+      package runs at priority 100 and outranks its follow package, so a grown
+      daughter made a companion stood in her mother's house. A dismissal is
+      left to SeverActions, which sends a homed follower home itself. }
+    Actor who = akWho as Actor
+    If who == None || asVerb == "dismiss" || RosterIndexOf(who) < 0
+        Return
+    EndIf
+    ReleaseForFollowing(who, "called by SeverActions (" + asVerb + ")")
+EndEvent
+
+Int Function RosterIndexOf(Actor akWho) Global
+    { The roster index of this actor, or -1 when they are not one of ours. }
+    If akWho == None
+        Return -1
+    EndIf
+    String f = StoreFile()
+    Int id = akWho.GetFormID()
+    Int idx = JsonUtil.GetIntValue(f, "ref." + id + ".child", -1)
+    If idx >= 0 && JsonUtil.GetIntValue(f, "child." + idx + ".refId", 0) == id
+        Return idx
+    EndIf
+    Int n = JsonUtil.StringListCount(f, "roster")
+    Int i = 0
+    While i < n
+        If JsonUtil.GetIntValue(f, "child." + i + ".refId", 0) == id && \
+                JsonUtil.GetIntValue(f, "child." + i + ".hidden", 0) != 1
+            Return i
+        EndIf
+        i += 1
+    EndWhile
+    Return -1
+EndFunction
+
+Function ReleaseForFollowing(Actor akWho, String asWhy) Global
+    { Takes our home package off someone who is going with the player. The
+      anchor marker stays, so "Send home" still knows the way back. }
+    Int before = ActorUtil.CountPackageOverride(akWho)
+    UnpinFromHome(akWho)
+    Int after = ActorUtil.CountPackageOverride(akWho)
+    ; TEST LOGGING: only when something actually came off.
+    If after < before
+        Diag(LOG_INFO(), akWho.GetDisplayName() + " is " + asWhy + \
+            "; Kinship's home package is off them (" + after + " override(s) left).")
+    EndIf
 EndFunction
 
 Event OnRefreshBio(Form akWho)
@@ -5348,7 +5399,10 @@ Function NoteHome(Int aiIdx, Actor akKid) Global
     ; holds is put back instead of being erased. The cost is that clearing a
     ; child's home in SeverActions does not stick; changing it still does,
     ; because a non-empty answer is copied as before.
-    If now == "" && had != ""
+    ; AN ADULT'S HOME IS THEIRS AND THE PLAYER'S. A grown child cleared out of
+    ; their mother's house in SeverActions was put straight back every sweep;
+    ; from adulthood SeverActions is copied as it is, blank included.
+    If now == "" && had != "" && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".grownUp", 0) != 1
         SeverActionsNative.Native_SetHome(akKid, had)
         Diag(LOG_INFO(), akKid.GetDisplayName() + " had no home in SeverActions; restored '" + \
             had + "' from this mod's record.")
@@ -5357,6 +5411,12 @@ Function NoteHome(Int aiIdx, Actor akKid) Global
     If now != had
         JsonUtil.SetStringValue(StoreFile(), "child." + aiIdx + ".home", now)
         JsonUtil.Save(StoreFile())
+        ; Our anchor still holds an adult at the house they had. Once the home
+        ; is moved or cleared in SeverActions it is SeverActions' to keep;
+        ; "Send home" anchors them again at the new one.
+        If JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".grownUp", 0) == 1
+            ReleaseForFollowing(akKid, "no longer living at '" + had + "'")
+        EndIf
     EndIf
 EndFunction
 
@@ -5445,7 +5505,9 @@ Int Function SendChildHome(Int aiIdx) Global
         Return 0
     EndIf
     String where = SeverActionsNative.Native_GetHome(kid)
-    If where == ""
+    ; Not for an adult: a grown child with no home has had it taken away on
+    ; purpose, and moving back in with their mother is not this mod's call.
+    If where == "" && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".grownUp", 0) != 1
         ; NEVER GIVEN ONE, or given one before the mother had a home herself.
         ; Inheriting now is the same rule spawning uses, just late.
         Int mumId = JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".motherId", 0)
@@ -5671,7 +5733,12 @@ Int Function SendAllChildrenHomeStatic() Global
     Int n = JsonUtil.StringListCount(StoreFile(), "roster")
     Int i = 0
     While i < n
-        If JsonUtil.GetIntValue(StoreFile(), "child." + i + ".hidden", 0) != 1
+        ; A grown child travelling with the player is not sent home by a
+        ; button meant for children.
+        Actor teammate = Game.GetFormEx(JsonUtil.GetIntValue(StoreFile(), "child." + i + ".refId", 0)) as Actor
+        If JsonUtil.GetIntValue(StoreFile(), "child." + i + ".hidden", 0) != 1 && \
+                !(JsonUtil.GetIntValue(StoreFile(), "child." + i + ".grownUp", 0) == 1 && \
+                  teammate != None && teammate.IsPlayerTeammate())
             Int how = SendChildHome(i)
             If how > 0
                 moved += 1
@@ -7226,6 +7293,11 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
         ; Keep the panel's Home column current. Costs one native read per
         ; embodied child per sweep and writes only when the answer changes.
         NoteHome(aiIdx, akKid)
+        ; Anyone already travelling with the player before this build, or
+        ; recruited by a mod that sends no event, is let go here.
+        If akKid.IsPlayerTeammate()
+            ReleaseForFollowing(akKid, "travelling with you")
+        EndIf
     EndIf
 EndFunction
 
