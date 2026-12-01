@@ -56,6 +56,8 @@ your hair mods (vanilla only when none of your hair mods has one for them).
 - Fertility Mode children grow up while they're still at home. A child
   Fertility Mode sent off to train, or gave to a Hearthfire house, stays
   Fertility Mode's.
+- Beeing Female children grow up Beeing Female's way, and adopted children
+  keep their own body (see below).
 - Once they're grown, where they live and whether they follow you are up to you
   and SeverActions. Kinship stops sending them home.
 - **They remember their childhood** with SkyrimNet 1.3.1 or newer: memories,
@@ -68,11 +70,12 @@ your hair mods (vanilla only when none of your hair mods has one for them).
 ## Adopted children
 
 A child you adopted, through Hearthfire or any adoption mod, can join the
-family like any other: parents in their bio, a life stage that advances, and
-growing up.
+family like any other: parents in their bio and a life stage that advances.
 
 Look at them, open the **F1 panel** → *Take in a child who already exists* →
-**Adopt \<name\>**. They start at **child** and age from there.
+**Adopt \<name\>**. They start at **child** and age from there. When they reach
+adult, their bio treats them as grown, but they keep their own body: they're
+characters from the game or another mod, and Kinship doesn't replace them.
 
 The Kinship hotkey (**Left Shift + 9**) offers the same thing as its last
 entry, but that menu needs **Fertility Mode** installed. Without it, the hotkey
