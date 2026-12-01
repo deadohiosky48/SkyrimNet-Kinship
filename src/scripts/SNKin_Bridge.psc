@@ -6323,6 +6323,10 @@ Actor Function GrowUp(Int aiIdx, Actor akKid) Global
         Return None
     EndIf
     plan = WithGrownBuild(aiIdx, plan)
+    String styled = SNKin_Native.WithHairStyle(slot, plan)
+    If styled != ""
+        plan = styled
+    EndIf
     If !SNKin_Native.ApplyGrownLook(slot, plan)
         GrowUpFailed(aiIdx, "the adult look could not be applied - see SkyrimNetKinship.log.")
         Return None
@@ -6464,13 +6468,18 @@ Function ReapplyGrownLooks() Global
         Int s = JsonUtil.GetIntValue(f, "child." + i + ".grownSlot", -1)
         String plan = JsonUtil.GetStringValue(f, "child." + i + ".grownLook", "")
         If s >= 0 && plan != ""
+            ActorBase slot = GrownSlotBase(s)
             String built = WithGrownBuild(i, plan)
+            ; Adults grown before hair styles came from hair mods get one now.
+            String styled = SNKin_Native.WithHairStyle(slot, built)
+            If styled != ""
+                built = styled
+            EndIf
             If built != plan
                 plan = built
                 JsonUtil.SetStringValue(f, "child." + i + ".grownLook", plan)
                 JsonUtil.Save(f)
             EndIf
-            ActorBase slot = GrownSlotBase(s)
             If slot != None && SNKin_Native.ApplyGrownLook(slot, plan)
                 Actor a = Game.GetFormEx(JsonUtil.GetIntValue(f, "child." + i + ".refId", 0)) as Actor
                 If a != None

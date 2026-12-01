@@ -287,6 +287,56 @@ namespace Kinship::GrowUp {
             return best;
         }
 
+        // FNV-1a. std::hash is not promised to stay the same between builds,
+        // and a hair style picked from it has to.
+        std::uint32_t StableHash(std::string_view a_text) {
+            std::uint32_t h = 2166136261u;
+            for (unsigned char c : a_text) {
+                h = (h ^ c) * 16777619u;
+            }
+            return h;
+        }
+
+        // The game and its official add-ons, Creation Club included: the hair
+        // a player installed a mod to replace.
+        bool IsBaseGameFile(const RE::TESFile* a_file) {
+            const auto name = Lower(a_file->GetFilename());
+            return name == "skyrim.esm" || name == "update.esm" || name == "dawnguard.esm" ||
+                   name == "hearthfires.esm" || name == "dragonborn.esm" || name.rfind("cc", 0) == 0;
+        }
+
+        // A HAIR STYLE FROM THE PLAYER'S HAIR MODS. Character creation's own
+        // rules: playable, a whole style rather than another style's hairline,
+        // made for this sex, and listed for this race. Anything the base game
+        // ships is passed over, so the preset's vanilla hair stays only when no
+        // installed mod has one. Sorted by plugin and id so a seed names the
+        // same style whatever order the game loaded them in.
+        RE::BGSHeadPart* PickHairStyle(RE::TESRace* a_race, int a_sex, std::uint32_t a_seed) {
+            using Flag = RE::BGSHeadPart::Flag;
+            const auto sexFlag = a_sex == 1 ? Flag::kFemale : Flag::kMale;
+            std::vector<std::pair<std::string, RE::BGSHeadPart*>> pool;
+            for (auto* hp : RE::TESDataHandler::GetSingleton()->GetFormArray<RE::BGSHeadPart>()) {
+                if (!hp || hp->type.get() != RE::BGSHeadPart::HeadPartType::kHair ||
+                    !hp->flags.all(Flag::kPlayable) || hp->flags.any(Flag::kIsExtraPart) ||
+                    !hp->flags.all(sexFlag) || !hp->validRaces || !hp->validRaces->HasForm(a_race)) {
+                    continue;
+                }
+                const auto* file = hp->GetFile(0);
+                if (!file || IsBaseGameFile(file)) {
+                    continue;
+                }
+                if (const auto* id = hp->GetFormEditorID(); id && Lower(id).find("bald") != std::string::npos) {
+                    continue;
+                }
+                pool.emplace_back(Lower(FormKey(hp)), hp);
+            }
+            std::sort(pool.begin(), pool.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+            // TEST LOGGING
+            SKSE::log::info("GrowUp: {} modded {} hair style(s) for {}.", pool.size(), a_sex == 1 ? "female" : "male",
+                            a_race->GetFormEditorID());
+            return pool.empty() ? nullptr : pool[a_seed % pool.size()].second;
+        }
+
         bool UsableAdultRace(RE::TESRace* a_race, int a_sex) {
             if (!a_race || a_race->IsChildRace()) {
                 return false;
@@ -397,6 +447,53 @@ namespace Kinship::GrowUp {
                                     look.hair.red, look.hair.green, look.hair.blue);
             SKSE::log::info("GrowUp: {} -> {}", a_child->GetDisplayFullName(), plan);
             return plan;
+        }
+
+        // THE HAIR STYLE, DECIDED ONCE AND KEPT IN THE PLAN, so installing
+        // another hair mod later does not restyle every grown adult. A plan
+        // whose style is still installed comes back unchanged. One with none
+        // yet, or whose mod has gone, gets a pick seeded by the slot and the
+        // face, and an empty one when no hair mod has a style for this race and
+        // sex - looked at again next load, in case one is installed by then.
+        RE::BSFixedString WithHairStyle(RE::StaticFunctionTag*, RE::TESNPC* a_slot, RE::BSFixedString a_plan) {
+            const std::string_view text = a_plan.c_str();
+            if (!a_slot || text.empty()) {
+                return a_plan;
+            }
+            auto plan = ParsePlan(text);
+            if (auto it = plan.find("hairStyle"); it != plan.end()) {
+                if (auto* f = FromKey(it->second); f && f->As<RE::BGSHeadPart>()) {
+                    return a_plan;
+                }
+            }
+            auto* race = FromKey(plan["race"]) ? FromKey(plan["race"])->As<RE::TESRace>() : nullptr;
+            if (!race) {
+                return a_plan;
+            }
+            const int sex = plan["sex"] == "1" ? 1 : 0;
+            auto* style = PickHairStyle(race, sex, StableHash(FormKey(a_slot) + "|" + plan["preset"]));
+
+            std::string out;
+            std::string_view rest = text;
+            while (!rest.empty()) {
+                auto semi = rest.find(';');
+                auto pair = rest.substr(0, semi);
+                if (!pair.empty() && pair.rfind("hairStyle=", 0) != 0) {
+                    if (!out.empty()) {
+                        out += ';';
+                    }
+                    out += pair;
+                }
+                if (semi == std::string_view::npos) {
+                    break;
+                }
+                rest.remove_prefix(semi + 1);
+            }
+            out += ";hairStyle=" + FormKey(style);
+            // TEST LOGGING
+            SKSE::log::info("GrowUp: {:08X} wears the hair style {}.", a_slot->GetFormID(),
+                            style ? FormKey(style) : std::string("of its face preset (no hair mod has one)"));
+            return out;
         }
 
         // Arrays this plugin allocated, so a re-apply frees its own and never
@@ -511,6 +608,10 @@ namespace Kinship::GrowUp {
             auto* preset = FromKey(plan["preset"]) ? FromKey(plan["preset"])->As<RE::TESNPC>() : nullptr;
             auto* eyes = FromKey(plan["eyes"]) ? FromKey(plan["eyes"])->As<RE::BGSHeadPart>() : nullptr;
             auto* hair = FromKey(plan["hair"]) ? FromKey(plan["hair"])->As<RE::BGSColorForm>() : nullptr;
+            auto* style = FromKey(plan["hairStyle"]) ? FromKey(plan["hairStyle"])->As<RE::BGSHeadPart>() : nullptr;
+            if (style && style->type.get() != RE::BGSHeadPart::HeadPartType::kHair) {
+                style = nullptr;
+            }
             const int sex = plan["sex"] == "1" ? 1 : 0;
             if (!race || !preset) {
                 SKSE::log::warn("GrowUp: plan names a race or preset that is not loaded: {}", a_plan.c_str());
@@ -589,10 +690,17 @@ namespace Kinship::GrowUp {
                 if (hp->type == RE::BGSHeadPart::HeadPartType::kScar) {
                     continue;
                 }
+                // The preset's vanilla hair gives way to one from a hair mod.
+                if (style && hp->type == RE::BGSHeadPart::HeadPartType::kHair) {
+                    continue;
+                }
                 parts.push_back(hp);
             }
             if (eyes) {
                 parts.push_back(eyes);
+            }
+            if (style) {
+                parts.push_back(style);
             }
             if (g_ownedParts.erase(a_slot->headParts) > 0) {
                 RE::free(a_slot->headParts);
@@ -857,9 +965,11 @@ namespace Kinship::GrowUp {
     bool RegisterFunctions(RE::BSScript::IVirtualMachine* a_vm) {
         a_vm->RegisterFunction("GrownRaceFor", kScript, GrownRaceFor);
         a_vm->RegisterFunction("PlanGrownLook", kScript, PlanGrownLook);
+        a_vm->RegisterFunction("WithHairStyle", kScript, WithHairStyle);
         a_vm->RegisterFunction("ApplyGrownLook", kScript, ApplyGrownLook);
         a_vm->RegisterFunction("RefreshGrownBody", kScript, RefreshGrownBody);
-        SKSE::log::info("Registered {}.GrownRaceFor, PlanGrownLook, ApplyGrownLook, RefreshGrownBody", kScript);
+        SKSE::log::info("Registered {}.GrownRaceFor, PlanGrownLook, WithHairStyle, ApplyGrownLook, RefreshGrownBody",
+                        kScript);
         return true;
     }
 

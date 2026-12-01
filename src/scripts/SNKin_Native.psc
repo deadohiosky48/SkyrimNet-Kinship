@@ -33,6 +33,11 @@ String Function PlanGrownLook(Actor akChild, Race akRace, Int aiSex, Int aiSeed)
  with the child's colouring. Changes nothing. "" on failure, reason in the SKSE
  log.}
 
+String Function WithHairStyle(ActorBase akSlot, String asPlan) Global Native
+{The plan with a hair style from the player's hair mods in it, picked once for
+ this slot and face; vanilla hair only when no installed mod has a style for
+ the race and sex. A plan whose style is still installed comes back unchanged.}
+
 Bool Function ApplyGrownLook(ActorBase akSlot, String asPlan) Global Native
 {Writes a plan from PlanGrownLook onto an adult slot record. Skyrim does not
  save this, so it is re-applied on every load.}
