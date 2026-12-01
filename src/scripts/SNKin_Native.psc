@@ -37,6 +37,10 @@ String Function SavedStoreName() Global Native
 {The store file (JsonUtil name, no extension) the DLL put back from this save's
  co-save while it loaded; "" when the save carried no copy. Without the DLL, "".}
 
+String Function QuestsHolding(ObjectReference akRef) Global Native
+{Every running quest that has akRef in one of its aliases, as
+ "Plugin.esp|EditorID" joined by commas; "" for none, or without the DLL.}
+
 Function SetLiveStore(String asName) Global Native
 {Tells the DLL which store file (JsonUtil name, no extension) belongs to the game
  that is loaded, so each save keeps a copy of that one and no other. Until this

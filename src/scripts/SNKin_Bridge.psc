@@ -6236,10 +6236,17 @@ Bool Function WeGrowThem(Int aiIdx) Global
       gave to a Hearthfire house is held by that house's adoption quest, which
       would be left pointing at a deleted child. Unreadable status is a no -
       a second adult for a child FMR is training is worse than a late one.
-      Never one whose fertility mod runs the childhood, and never an adopted
-      child of the world's: those are persistent NPCs we do not replace. }
-    If SourceOwnsGrowth(ChildSource(aiIdx)) || IsAdopted(aiIdx)
+      Never one whose fertility mod runs the childhood.
+
+      AN ADOPTED CHILD, YES - as far as this goes. They are persistent NPCs,
+      often a quest's, so whether they can be replaced is decided at the
+      moment of growing up, not here: see HeldElsewhere. A child Hearthfire
+      adopted stays a child for good, because Hearthfire never lets go. }
+    If SourceOwnsGrowth(ChildSource(aiIdx))
         Return False
+    EndIf
+    If IsAdopted(aiIdx)
+        Return True
     EndIf
     If JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".ourSpawn", 0) == 1
         Return True
@@ -6248,6 +6255,71 @@ Bool Function WeGrowThem(Int aiIdx) Global
         Return False
     EndIf
     Return FmrTrainingStatus(aiIdx) == 0
+EndFunction
+
+Bool Function HeldElsewhere(Int aiIdx, Actor akKid) Global
+    { Whether a quest other than ours, SeverActions' or SkyrimNet's has this
+      adopted child in one of its aliases right now.
+
+      WHY IT MATTERS: growing up disables the child and puts a new actor in
+      their place. A quest holding the child - Hearthfire's family, a base-game
+      quest, another mod's - would be left pointing at a disabled body. Those
+      three are exempt because they hold children Kinship already grows up
+      every day (a companion, a home, a conversation), and treating an adopted
+      child differently there would only make them wait for no reason.
+
+      Hearthfire holds the children it adopted for as long as the save lasts,
+      so they never pass this and stay children, which is the intent: Hearthfire's
+      family life is built around them. A quest that holds a child only for a
+      while - a scene, a world interaction - just delays growing up.
+
+      Says who is holding them once each time that changes, not every sweep. }
+    String held = SNKin_Native.QuestsHolding(akKid)
+    String others = ""
+    Int start = 0
+    Int len = StringUtil.GetLength(held)
+    While start < len
+        Int comma = StringUtil.Find(held, ",", start)
+        If comma < 0
+            comma = len
+        EndIf
+        String entry = StringUtil.Substring(held, start, comma - start)
+        If !TrustedHolder(entry)
+            If others != ""
+                others += ", "
+            EndIf
+            others += entry
+        EndIf
+        start = comma + 1
+    EndWhile
+
+    String heldKey = "child." + aiIdx + ".growHeldBy"
+    If others != JsonUtil.GetStringValue(StoreFile(), heldKey, "")
+        JsonUtil.SetStringValue(StoreFile(), heldKey, others)
+        JsonUtil.Save(StoreFile())
+        String nm = JsonUtil.GetStringValue(StoreFile(), "child." + aiIdx + ".name", "?")
+        If others == ""
+            Diag(LOG_INFO(), nm + " is no longer held by another quest and grows up now.")
+        ElseIf StringUtil.Find(others, "|BYOHRelationshipAdoption") >= 0
+            Diag(LOG_INFO(), nm + " is Hearthfire's adopted child, so they keep their child's body (" + others + ").")
+        Else
+            Diag(LOG_INFO(), nm + " waits to grow up: a quest still has them (" + others + ").")
+        EndIf
+    EndIf
+    Return others != ""
+EndFunction
+
+Bool Function TrustedHolder(String asEntry) Global
+    { "Plugin.esp|EditorID" from QuestsHolding: ours, SeverActions', or
+      SkyrimNet's own or one of its integrations. }
+    String plugin = asEntry
+    Int bar = StringUtil.Find(asEntry, "|")
+    If bar >= 0
+        plugin = StringUtil.Substring(asEntry, 0, bar)
+    EndIf
+    Return StringUtil.Find(plugin, "SNKin_Integration") == 0 \
+        || StringUtil.Find(plugin, "SeverActions") == 0 \
+        || StringUtil.Find(plugin, "SkyrimNet") == 0
 EndFunction
 
 Function GrowUpFailed(Int aiIdx, String asWhy) Global
@@ -7354,6 +7426,9 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
             ; Already an adult body - nothing to grow.
             JsonUtil.SetIntValue(StoreFile(), "child." + aiIdx + ".growPending", 0)
             JsonUtil.Save(StoreFile())
+        ElseIf IsAdopted(aiIdx) && HeldElsewhere(aiIdx, akKid)
+            ; Still pending: checked again next sweep, and grown the moment
+            ; whatever holds them lets go.
         Else
             Actor grownUp = GrowUp(aiIdx, akKid)
             If grownUp != None

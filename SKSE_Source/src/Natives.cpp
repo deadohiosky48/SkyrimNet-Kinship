@@ -78,6 +78,46 @@ namespace Kinship::Natives {
             auto* parent = a_race->armorParentRace;
             return (parent && parent != a_race) ? parent : nullptr;
         }
+
+        // Every running quest that has this reference in one of its aliases,
+        // as "Plugin.esp|EditorID" joined by commas, or "" for none.
+        //
+        // An adopted child is a persistent NPC, and growing up replaces them
+        // with a new actor. A quest still holding the old one in an alias -
+        // Hearthfire's family, a base-game quest, another mod's - would be
+        // left pointing at a disabled body, so the script grows an adopted
+        // child only while nothing but the mods it trusts holds them. The
+        // engine keeps exactly this list on the reference (ExtraAliasInstance
+        // Array), so the answer is the engine's own, not a guess from names.
+        RE::BSFixedString QuestsHolding(RE::StaticFunctionTag*, RE::TESObjectREFR* a_ref) {
+            if (!a_ref) {
+                return "";
+            }
+            auto* extra = a_ref->extraList.GetByType<RE::ExtraAliasInstanceArray>();
+            if (!extra) {
+                return "";
+            }
+            std::string out;
+            RE::BSReadLockGuard guard(extra->lock);
+            for (const auto* inst : extra->aliases) {
+                const auto* quest = inst ? inst->quest : nullptr;
+                if (!quest || !quest->IsRunning()) {
+                    continue;
+                }
+                const auto* file = quest->GetFile(0);
+                const std::string plugin = file ? std::string(file->GetFilename()) : std::string("?");
+                const char*       id = quest->GetFormEditorID();
+                std::string       entry = plugin + "|" + ((id && *id) ? id : std::format("{:08X}", quest->GetFormID()));
+                if (out.find(entry) != std::string::npos) {
+                    continue;
+                }
+                if (!out.empty()) {
+                    out += ",";
+                }
+                out += entry;
+            }
+            return out;
+        }
     }
 
     void Register(const SKSE::PapyrusInterface* a_papyrus) {
@@ -87,7 +127,8 @@ namespace Kinship::Natives {
         a_papyrus->Register(+[](RE::BSScript::IVirtualMachine* a_vm) {
             a_vm->RegisterFunction("SetLinkedRef", kScript, SetLinkedRef);
             a_vm->RegisterFunction("GetParentRace", kScript, GetParentRace);
-            SKSE::log::info("Registered {}.SetLinkedRef and .GetParentRace", kScript);
+            a_vm->RegisterFunction("QuestsHolding", kScript, QuestsHolding);
+            SKSE::log::info("Registered {}.SetLinkedRef, .GetParentRace and .QuestsHolding", kScript);
             Kinship::GrowUp::RegisterFunctions(a_vm);
             Kinship::SaveCopy::RegisterFunctions(a_vm);
             return true;
