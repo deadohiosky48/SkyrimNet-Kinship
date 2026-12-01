@@ -23,6 +23,9 @@ Event OnPlayerLoadGame()
       unambiguous "new session" signal available, so it must never be
       debounced away - Bootstrap's debounce compares real time against a value
       that persists in the save, and real time cannot tell sessions apart. }
+    ; FIRST, before anything reads the store: the DLL has just put this save's
+    ; copy of it back on disk, and JsonUtil may still hold the last session's.
+    SNKin_Bridge.TakeSavedStore()
     Rebind(True)
 EndEvent
 

@@ -70,6 +70,7 @@ set(SOURCES
     src/Api.cpp
     src/Natives.cpp
     src/GrowUp.cpp
+    src/SaveCopy.cpp
     src/KinshipPanel.cpp
     src/PapyrusBridge.cpp
     src/Store.cpp

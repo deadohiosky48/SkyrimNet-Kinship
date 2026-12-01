@@ -229,6 +229,9 @@ Function Bootstrap(Bool abForce = False)
     ; is what seeds children who already exist.
     ; Probe first: a grow-up Sweep finds asks SuccessionApi() at once.
     ProbeSuccessionApi()
+    ; A growing up this save never saw is undone first, so the child grows up
+    ; again rather than keeping a slot and a reference that are not theirs.
+    RepairRewoundGrowUps()
     ; Before the sweep, so a grown child is never seen with their record's
     ; default face: Skyrim does not save the look written onto a slot.
     ReapplyGrownLooks()
@@ -6454,6 +6457,126 @@ Function AnnounceGrownUp(Int aiIdx, Actor akAdult) Global
         ModEvent.PushForm(h, akAdult)
         ModEvent.Send(h)
     EndIf
+EndFunction
+
+Function TakeSavedStore() Global
+    { THE STORE TRAVELS WITH THE SAVE. The DLL keeps a copy of the store in the
+      co-save and writes it back over the file while a save loads, so loading
+      an earlier save - after a crash, or to look at something - brings the
+      records back to that point with the world. JsonUtil caches a file it has
+      read, so its copy from the last session is dropped unsaved, and the next
+      read takes the restored file. A save made before this existed has no
+      copy, and the file is used as it was. }
+    String restored = SNKin_Native.SavedStoreName()
+    If restored == ""
+        Return
+    EndIf
+    JsonUtil.Unload(restored, False)
+    Diag(LOG_INFO(), "Records restored from this save (" + restored + ").")
+EndFunction
+
+Function RepairRewoundGrowUps() Global
+    { A GROWING UP THIS SAVE NEVER SAW. Saves made before the store travelled
+      with them can be older than the store: a reload after a crash brought
+      back a world where a child had not grown up yet, while the store still
+      said they had. Their adult was never placed in this save, so their record
+      pointed at a reference that does not exist - or, once another child grew
+      up and the game reused that reference id, at someone else's adult.
+
+      Told apart by the slot: a real grown adult is placed from their own
+      slot. When the recorded reference is not, and the child body from before
+      is still in this save, the growing up is undone - slot freed, reference
+      and SkyrimNet identity handed back to the child - and they grow up again
+      on the next sweep. With no child body either, nothing is touched. }
+    String f = StoreFile()
+    Int n = JsonUtil.StringListCount(f, "roster")
+    Int undone = 0
+    Int i = 0
+    While i < n
+        Int s = JsonUtil.GetIntValue(f, "child." + i + ".grownSlot", -1)
+        If s >= 0 && JsonUtil.GetIntValue(f, "child." + i + ".grownUp", 0) == 1
+            ActorBase slot = GrownSlotBase(s)
+            Actor adult = Game.GetFormEx(JsonUtil.GetIntValue(f, "child." + i + ".refId", 0)) as Actor
+            If slot != None && (adult == None || adult.GetActorBase() != slot)
+                String nm = JsonUtil.GetStringValue(f, "child." + i + ".name", "?")
+                Int k = JsonUtil.IntListCount(f, "child." + i + ".priorRefs")
+                Actor kid = None
+                If k > 0
+                    kid = Game.GetFormEx(JsonUtil.IntListGet(f, "child." + i + ".priorRefs", k - 1)) as Actor
+                EndIf
+                If kid != None && !kid.IsDeleted() && kid.GetRace() != None && kid.GetRace().IsChildRace()
+                    UndoGrowUp(i, s, kid)
+                    undone += 1
+                Else
+                    Diag(LOG_WARN(), nm + " is recorded as grown up (slot " + s + "), but this save has " + \
+                        "neither their adult nor their child body. Left as it is.")
+                EndIf
+            EndIf
+        EndIf
+        i += 1
+    EndWhile
+    If undone == 0
+        Return
+    EndIf
+    ; The adults who really are here keep their own reference: one whose id
+    ; was bound to an undone child is bound back to them.
+    i = 0
+    While i < n
+        Int s = JsonUtil.GetIntValue(f, "child." + i + ".grownSlot", -1)
+        If s >= 0 && JsonUtil.GetIntValue(f, "child." + i + ".grownUp", 0) == 1
+            Actor adult = Game.GetFormEx(JsonUtil.GetIntValue(f, "child." + i + ".refId", 0)) as Actor
+            If adult != None && adult.GetActorBase() == GrownSlotBase(s) && \
+                    JsonUtil.GetIntValue(f, "ref." + adult.GetFormID() + ".child", -1) != i
+                JsonUtil.UnsetIntValue(f, "ref." + adult.GetFormID() + ".child")
+                BindChildRef(adult, i)
+                MarkChildActor(adult, i)
+                Diag(LOG_INFO(), JsonUtil.GetStringValue(f, "child." + i + ".name", "?") + \
+                    "'s adult is bound back to them.")
+            EndIf
+        EndIf
+        i += 1
+    EndWhile
+    JsonUtil.Save(f)
+EndFunction
+
+Function UndoGrowUp(Int aiIdx, Int aiSlot, Actor akKid) Global
+    { Hands a child whose growing up this save never saw back their child
+      body, so they grow up again. See RepairRewoundGrowUps. }
+    String f = StoreFile()
+    String c = "child." + aiIdx + "."
+    String nm = JsonUtil.GetStringValue(f, c + "name", "?")
+    Int wrongRef = JsonUtil.GetIntValue(f, c + "refId", 0)
+    If JsonUtil.GetIntValue(f, "grownSlot." + aiSlot, 0) == aiIdx + 1
+        JsonUtil.SetIntValue(f, "grownSlot." + aiSlot, 0)
+    EndIf
+    JsonUtil.SetIntValue(f, c + "grownSlot", -1)
+    JsonUtil.SetIntValue(f, c + "grownUp", 0)
+    JsonUtil.SetIntValue(f, c + "grownAnnounced", 0)
+    JsonUtil.SetIntValue(f, c + "growPending", 0)
+    JsonUtil.SetIntValue(f, c + "growFailed", 0)
+    JsonUtil.UnsetStringValue(f, c + "grownLook")
+    ; Measured again from the child body.
+    JsonUtil.SetFloatValue(f, c + "baseScale", 0.0)
+
+    ; The reference and the SkyrimNet identity go back to the child's.
+    If JsonUtil.GetIntValue(f, "ref." + wrongRef + ".child", -1) == aiIdx
+        JsonUtil.UnsetIntValue(f, "ref." + wrongRef + ".child")
+    EndIf
+    JsonUtil.IntListRemove(f, c + "priorRefs", akKid.GetFormID(), True)
+    JsonUtil.SetIntValue(f, c + "refId", akKid.GetFormID())
+    Int u = JsonUtil.StringListCount(f, c + "priorUuids")
+    If u > 0
+        JsonUtil.SetStringValue(f, c + "uuid", JsonUtil.StringListGet(f, c + "priorUuids", u - 1))
+        JsonUtil.StringListRemoveAt(f, c + "priorUuids", u - 1)
+        If JsonUtil.GetIntValue(f, c + "succDeclared", 0) > u - 1
+            JsonUtil.SetIntValue(f, c + "succDeclared", u - 1)
+        EndIf
+    EndIf
+    JsonUtil.SetIntValue(f, "ref." + akKid.GetFormID() + ".child", aiIdx)
+    JsonUtil.Save(f)
+    MarkChildActor(akKid, aiIdx)
+    Diag(LOG_WARN(), nm + " grew up after the point this save was made, and this save still has " + \
+        "their child body: the growing up is undone (slot " + aiSlot + " freed) and happens again shortly.")
 EndFunction
 
 Function ReapplyGrownLooks() Global

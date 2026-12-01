@@ -33,6 +33,10 @@ String Function PlanGrownLook(Actor akChild, Race akRace, Int aiSex, Int aiSeed)
  with the child's colouring. Changes nothing. "" on failure, reason in the SKSE
  log.}
 
+String Function SavedStoreName() Global Native
+{The store file (JsonUtil name, no extension) the DLL put back from this save's
+ co-save while it loaded; "" when the save carried no copy. Without the DLL, "".}
+
 String Function WithHairStyle(ActorBase akSlot, String asPlan) Global Native
 {The plan with a hair style from the player's hair mods in it, picked once for
  this slot and face; vanilla hair only when no installed mod has a style for

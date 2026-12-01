@@ -1,6 +1,7 @@
 #include "GrowUp.h"
 
 #include "PCH.h"
+#include "SaveCopy.h"
 
 #include <algorithm>
 #include <cctype>
@@ -812,6 +813,7 @@ namespace Kinship::GrowUp {
         }
 
         void OnSave(SKSE::SerializationInterface* a_intfc) {
+            SaveCopy::Save(a_intfc);
             std::scoped_lock lock(g_planLock);
             if (!a_intfc->OpenRecord(kGrownRecord, kGrownVersion)) {
                 SKSE::log::warn("GrowUp: could not open the co-save record.");
@@ -829,6 +831,10 @@ namespace Kinship::GrowUp {
             std::uint32_t type = 0, version = 0, length = 0;
             int applied = 0;
             while (a_intfc->GetNextRecordInfo(type, version, length)) {
+                if (type == SaveCopy::kRecord) {
+                    SaveCopy::Load(a_intfc, version, length);
+                    continue;
+                }
                 if (type != kGrownRecord || version != kGrownVersion) {
                     continue;
                 }
@@ -858,6 +864,7 @@ namespace Kinship::GrowUp {
         }
 
         void OnRevert(SKSE::SerializationInterface*) {
+            SaveCopy::Revert();
             std::scoped_lock lock(g_planLock);
             g_applied.clear();
             g_redraw.clear();
