@@ -8034,8 +8034,14 @@ Function WriteStorePointer() Global
       The panel is a separate process-side reader with no access to StorageUtil,
       so it cannot derive the name itself. A one-key pointer file is the
       smallest thing that answers the question, and it is rewritten every
-      bootstrap so it can never go stale. }
-    JsonUtil.SetStringValue("SNKin_Current", "store", StoreFile())
+      bootstrap so it can never go stale.
+
+      The DLL is told directly too, for the copy each save keeps: the pointer
+      file lands a moment late, and a save made in that moment after switching
+      characters would have kept the other character's records. }
+    String store = StoreFile()
+    SNKin_Native.SetLiveStore(store)
+    JsonUtil.SetStringValue("SNKin_Current", "store", store)
     JsonUtil.Save("SNKin_Current")
 EndFunction
 

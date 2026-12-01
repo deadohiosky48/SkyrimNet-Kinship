@@ -22,6 +22,6 @@ namespace Kinship::SaveCopy {
     void Load(SKSE::SerializationInterface* a_intfc, std::uint32_t a_version, std::uint32_t a_length);
     void Revert();
 
-    // SNKin_Native.SavedStoreName.
+    // SNKin_Native.SavedStoreName and .SetLiveStore.
     bool RegisterFunctions(RE::BSScript::IVirtualMachine* a_vm);
 }

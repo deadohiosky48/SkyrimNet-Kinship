@@ -1,7 +1,6 @@
 #include "SaveCopy.h"
 
 #include "PCH.h"
-#include "Store.h"
 
 #include <cctype>
 #include <filesystem>
@@ -33,10 +32,14 @@ namespace Kinship::SaveCopy {
         std::mutex  g_lock;
         std::string g_restored;  // JsonUtil name put back by the last load, "" if none
 
-        // "Data/SKSE/Plugins/StorageUtilData/SNKin_Parentage_12.json" -> "SNKin_Parentage_12"
-        std::string NameOf(const std::string& a_path) {
-            return std::filesystem::path(a_path).stem().string();
-        }
+        // WHICH STORE BELONGS TO THE GAME THAT IS LOADED, "" until something
+        // says. Not the pointer file the panel follows: the script rewrites
+        // that a moment after a load, so a save made in that moment, after
+        // switching characters, would have carried the other character's
+        // records. This is set only by this game's own load (the record it
+        // carried) or its own bootstrap (SetLiveStore), and cleared on every
+        // revert, so a save made before either keeps no copy at all.
+        std::string g_live;
 
         // Only a store's own name is ever written back: nothing in a save can
         // point this at another file.
@@ -67,14 +70,32 @@ namespace Kinship::SaveCopy {
             std::scoped_lock lock(g_lock);
             return g_restored;
         }
+
+        void SetLiveStore(RE::StaticFunctionTag*, RE::BSFixedString a_name) {
+            const std::string name = a_name.c_str() ? a_name.c_str() : "";
+            if (!IsStoreName(name)) {
+                SKSE::log::warn("SaveCopy: '{}' is not a store name; nothing will be kept with the save.", name);
+                return;
+            }
+            std::scoped_lock lock(g_lock);
+            g_live = name;
+        }
     }
 
     void Save(SKSE::SerializationInterface* a_intfc) {
-        const auto path = Store::Path();
-        const auto name = NameOf(path);
+        std::string name;
+        {
+            std::scoped_lock lock(g_lock);
+            name = g_live;
+        }
+        if (name.empty()) {
+            SKSE::log::warn("SaveCopy: this game has not said which store is its own yet; nothing kept with this save.");
+            return;
+        }
+        const std::filesystem::path path = std::string(kDir) + name + ".json";
         std::string text;
-        if (!IsStoreName(name) || !ReadFile(path, text) || text.empty() || text.size() > kMaxBytes) {
-            SKSE::log::warn("SaveCopy: no store to keep with this save ({}).", path);
+        if (!ReadFile(path, text) || text.empty() || text.size() > kMaxBytes) {
+            SKSE::log::warn("SaveCopy: no store to keep with this save ({}).", path.string());
             return;
         }
         const auto nameLen = static_cast<std::uint32_t>(name.size());
@@ -147,16 +168,19 @@ namespace Kinship::SaveCopy {
         }
         std::scoped_lock lock(g_lock);
         g_restored = name;
+        g_live = name;
     }
 
     void Revert() {
         std::scoped_lock lock(g_lock);
         g_restored.clear();
+        g_live.clear();
     }
 
     bool RegisterFunctions(RE::BSScript::IVirtualMachine* a_vm) {
         a_vm->RegisterFunction("SavedStoreName", kScript, SavedStoreName);
-        SKSE::log::info("Registered {}.SavedStoreName", kScript);
+        a_vm->RegisterFunction("SetLiveStore", kScript, SetLiveStore);
+        SKSE::log::info("Registered {}.SavedStoreName and .SetLiveStore", kScript);
         return true;
     }
 }

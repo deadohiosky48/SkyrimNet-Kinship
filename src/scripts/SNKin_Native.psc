@@ -37,6 +37,11 @@ String Function SavedStoreName() Global Native
 {The store file (JsonUtil name, no extension) the DLL put back from this save's
  co-save while it loaded; "" when the save carried no copy. Without the DLL, "".}
 
+Function SetLiveStore(String asName) Global Native
+{Tells the DLL which store file (JsonUtil name, no extension) belongs to the game
+ that is loaded, so each save keeps a copy of that one and no other. Until this
+ or a loaded copy says, saves keep none.}
+
 String Function WithHairStyle(ActorBase akSlot, String asPlan) Global Native
 {The plan with a hair style from the player's hair mods in it, picked once for
  this slot and face; vanilla hair only when no installed mod has a style for
