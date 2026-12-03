@@ -25,6 +25,12 @@ Female NG**, and with adopted children whether or not you use a fertility mod.
   and you can fill her in from the F1 panel.
 - **Gives SkyrimNet the family.** A child's bio says who their parents are; a
   parent's bio lists their children.
+- **Reaches the wider family.** Your child's other parent comes with their own
+  family, and they know it. If you have a daughter with Julienne Lylvieve,
+  Julienne's mother Michel knows the girl is her granddaughter, Julienne's
+  brother Clinton knows he's her uncle, and your daughter knows all of them.
+  Grandparents, great-grandparents, aunts, uncles and cousins, as far as the
+  game's own family records go.
 
 ---
 
@@ -140,7 +146,10 @@ Kinship can be read without depending on it at compile time.
 
 - **SkyrimNet decorators:** `get_kinship(actorUUID)` returns the speaker's or
   target's family as JSON (`known`, `role`, `name`, `father`, `mother`,
-  `children`, …). `kinship_is_child` and `kinship_is_parent` return `"1"` or
+  `children`, …). Anyone related to the player's children through their other
+  parent carries `kin`, a list of `name` and `is` ("granddaughter", "uncle",
+  "cousin"), and with nothing else recorded their `role` is `"relative"`.
+  `kinship_is_child` and `kinship_is_parent` return `"1"` or
   `"0"`. Like all decorators, they answer for the current speaker or target
   only.
 - **StorageUtil keys (Ints):** `SNKin_IsPlayerChild` on an actor is `1` for one

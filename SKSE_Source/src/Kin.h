@@ -1,0 +1,25 @@
+#pragma once
+
+namespace RE::BSScript {
+    class IVirtualMachine;
+}
+
+// THE WIDER FAMILY (1.12; the author, 2026-12-02). How anyone is related to
+// one of the player's children through the child's OTHER parent: that
+// parent's parents and theirs (grandparents and great-grandparents), their
+// brothers and sisters (aunts and uncles), and their brothers' and sisters'
+// children (cousins). Michel Lylvieve is Julienne's mother, and Julienne bore
+// the player's Adryna, so Michel is Adryna's grandmother and each bio says so.
+//
+// Two sources only: the children and their other parent from our own store,
+// and who is whose parent from the game's relationship records (BGSRelationship
+// with a family association whose parent and child titles differ, the same
+// test SkyrimNet Relationships' family tree uses). The player's own side is not
+// here: the player has no records.
+namespace Kinship::Kin {
+
+    // kDataLoaded: the game's parent and child records, indexed.
+    void Index();
+
+    bool RegisterFunctions(RE::BSScript::IVirtualMachine* a_vm);
+}

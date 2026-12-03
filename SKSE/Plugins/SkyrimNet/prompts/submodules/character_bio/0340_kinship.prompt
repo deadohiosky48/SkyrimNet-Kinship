@@ -236,6 +236,34 @@
 {% endif %}
 {% endif %}
 {% endif %}
+{# ── THE WIDER FAMILY (1.12) ─────────────────────────────────────────────── #}
+{# THROUGH A CHILD'S OTHER PARENT, from the game's own relationship records:
+   Michel Lylvieve is Julienne's mother, and Julienne bore the player's Adryna,
+   so Michel is Adryna's grandmother and each of their bios says so. Any role
+   can carry it: a child (their grandparents, aunts, uncles and cousins), a
+   parent (who can be a grandparent as well), and someone with no record of
+   their own, whose role is "relative". kin.kin is [{name, is, how}]: name is
+   your `is`; `how` is written to you, so it is for the first person only.
+   COUNT FIRST, as above. #}
+{% set kn = default(kin.kinCount, 0) %}
+{% if kn > 0 %}
+{% if first_person %}
+
+## Your Wider Family
+
+{% for r in kin.kin %}
+- **{{ default(r.name, "Someone") }}** is your {{ default(r.is, "relative") }}{% if default(r.how, "") != "" %} — {{ r.how }}{% endif %}.
+{% endfor %}
+{% if role == "child" %}
+- You know these people as family the way any child knows their relatives: some well, some only by name. How close you are is not written anywhere — it follows from what your life has actually been.
+{% else %}
+- You know they are family and whose they are. How you feel about it is yours: you may dote on them, keep your distance, or think nothing good of how they came to be.
+{% endif %}
+- Do not recite this. It comes up the way family does — when they or their parents are in front of you, when they are mentioned, when someone asks about your family. Do not invent relatives or a shared past that nobody has established.
+{% else %}
+{% for r in kin.kin %}{{ default(r.name, "Someone") }} is {{ me.name }}'s {{ default(r.is, "relative") }}. {% endfor %}
+{% endif %}
+{% endif %}
 {% endif %}
 {% endif %}
 {% endif %}

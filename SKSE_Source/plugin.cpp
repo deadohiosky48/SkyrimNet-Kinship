@@ -1,6 +1,7 @@
 #include "PCH.h"
 
 #include "src/GrowUp.h"
+#include "src/Kin.h"
 #include "src/KinshipPanel.h"
 #include "src/Natives.h"
 #include "src/Store.h"
@@ -27,6 +28,7 @@ namespace {
         // until Papyrus has run a sweep.
         if (a_msg->type == SKSE::MessagingInterface::kDataLoaded) {
             Kinship::Panel::Register();
+            Kinship::Kin::Index();
         } else if (a_msg->type == SKSE::MessagingInterface::kPostLoadGame) {
             Kinship::GrowUp::RedrawAfterLoad();
         }

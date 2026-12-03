@@ -163,6 +163,15 @@ String Function GetKinship(Actor akActor) Global
         Return ParentPayload(akActor)
     EndIf
 
+    ; FAMILY THROUGH A CHILD'S OTHER PARENT (1.12): the grandmother, the uncle,
+    ; the cousin of one of the player's children, from the game's own
+    ; relationship records. Michel Lylvieve is Julienne's mother, and Julienne
+    ; bore the player's Adryna. The DLL answers; without it, "".
+    String wider = SNKin_Native.KinOfActor(akActor)
+    If wider != ""
+        Return "{\"known\":1,\"role\":\"relative\"" + wider + "}"
+    EndIf
+
     Return Unknown()
 EndFunction
 
@@ -261,7 +270,8 @@ String Function ChildPayload(Int aiIdx) Global
         ",\"motherKnown\":" + motherKnown + \
         ",\"gender\":\"" + JsonEscape(JsonUtil.GetStringValue(f, "child." + aiIdx + ".gender", "")) + "\"" + \
         ",\"race\":\"" + JsonEscape(JsonUtil.GetStringValue(f, "child." + aiIdx + ".race", "")) + "\"" + \
-        ",\"born\":" + JsonUtil.GetFloatValue(f, "child." + aiIdx + ".born", 0.0) + "}"
+        ",\"born\":" + JsonUtil.GetFloatValue(f, "child." + aiIdx + ".born", 0.0) + \
+        SNKin_Native.KinOfChild(aiIdx) + "}"
 EndFunction
 
 String Function ParentPayload(Actor akActor) Global
@@ -333,7 +343,10 @@ String Function ParentPayload(Actor akActor) Global
             ",\"born\":" + JsonUtil.GetFloatValue(f, "child." + idx + ".born", 0.0) + "}"
         i += 1
     EndWhile
-    Return "{\"known\":1,\"role\":\"parent\",\"count\":" + n + ",\"children\":[" + kids + "]}"
+    ; A parent can be a grandparent too: the player's children by someone else
+    ; may be their grandchildren (1.12).
+    Return "{\"known\":1,\"role\":\"parent\",\"count\":" + n + ",\"children\":[" + kids + "]" + \
+        SNKin_Native.KinOfActor(akActor) + "}"
 EndFunction
 
 String Function IsChildOfPlayer(Actor akActor) Global

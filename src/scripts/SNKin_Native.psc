@@ -55,6 +55,17 @@ Bool Function ApplyGrownLook(ActorBase akSlot, String asPlan) Global Native
 {Writes a plan from PlanGrownLook onto an adult slot record. Skyrim does not
  save this, so it is re-applied on every load.}
 
+String Function KinOfChild(Int aiIdx) Global Native
+{The player's child at roster index aiIdx: their family through their other
+ parent, from the game's relationship records - grandparents and
+ great-grandparents, aunts and uncles, cousins - as a fragment to put inside
+ get_kinship's object: kinCount, then kin, a list of name, is and how. "" for
+ none, and without the DLL.}
+
+String Function KinOfActor(Actor akActor) Global Native
+{Which of the player's children akActor is family to through the child's other
+ parent (a grandmother, an uncle, a cousin), as the same fragment. "" for none.}
+
 Bool Function RefreshGrownBody(Actor akAdult) Global Native
 {Brings a placed adult in line with its record: its race, and a fresh head if
  it is drawn already.}
