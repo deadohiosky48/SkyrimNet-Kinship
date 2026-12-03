@@ -128,15 +128,11 @@ namespace Kinship::Kin {
                 const auto you = playerIsMother ? (c.motherName.empty() ? me : c.motherName) :
                                                   (c.fatherName.empty() ? me : c.fatherName);
                 if (otherId == 0 || otherId == kPlayer) {
-                    // TEST LOGGING (1.12): why a child has no wider family.
-                    SKSE::log::info("Kin: {} - no other parent recorded, so no family through them", c.name);
                     continue;
                 }
                 auto* other = RE::TESForm::LookupByID<RE::Actor>(static_cast<RE::FormID>(otherId));
                 auto* otherBase = other ? other->GetActorBase() : nullptr;
                 if (!otherBase) {
-                    SKSE::log::info("Kin: {} - their other parent ({:08X}) is not a person this game knows",
-                                    c.name, static_cast<std::uint32_t>(otherId));
                     continue;
                 }
                 const auto  p = otherBase->GetFormID();
@@ -152,7 +148,6 @@ namespace Kinship::Kin {
                 const auto  through = [&](const std::string& a_pIs) {
                     return "the " + childWord + " your " + a_pIs + " " + pName + verb + you + still;
                 };
-                std::size_t found = 0;
 
                 // SIBLINGS FIRST: the other parent's parents' other children.
                 // A record can point the wrong way - Skyrim.esm lists Clinton
@@ -178,11 +173,6 @@ namespace Kinship::Kin {
                     for (const auto who : gen) {
                         for (const auto x : Of(g_parentsOf, who)) {
                             if (!seen.insert(x).second) {
-                                if (std::ranges::find(sibs, x) != sibs.end()) {
-                                    // TEST LOGGING (1.12)
-                                    SKSE::log::info("Kin: {} - a record makes {}, {}'s sibling, their ancestor too; "
-                                                    "kept as the sibling", c.name, NameOf(x), pName);
-                                }
                                 continue;
                             }
                             next.push_back(x);
@@ -194,7 +184,6 @@ namespace Kinship::Kin {
                                                        Greats(up - 2) + Sexed(xs, "grandmother", "grandfather", "grandparent");
                             Add(g_byChild, c.index, { NameOf(x), Greats(up - 1) + Sexed(xs, "grandmother", "grandfather", "grandparent"),
                                                       pName + "'s " + toP + (Died(x) ? ", who has died" : "") });
-                            ++found;
                         }
                     }
                     gen = std::move(next);
@@ -208,7 +197,6 @@ namespace Kinship::Kin {
                                       through(Sexed(pSex, "sister", "brother", "sibling")) });
                     Add(g_byChild, c.index, { NameOf(s), Sexed(ss, "aunt", "uncle", "aunt or uncle"),
                                               pName + "'s " + sibWord + (Died(s) ? ", who has died" : "") });
-                    ++found;
                     for (const auto k : Of(g_childrenOf, s)) {
                         if (k == p || k == playerNpc || seen.contains(k) || std::ranges::find(sibs, k) != sibs.end()) {
                             continue;
@@ -217,18 +205,7 @@ namespace Kinship::Kin {
                         Add(g_byChild, c.index, { NameOf(k), "cousin",
                                                   "the " + Sexed(SexOf(k), "daughter", "son", "child") + " of " + pName + "'s " +
                                                       sibWord + " " + NameOf(s) + (Died(k) ? ", who has died" : "") });
-                        ++found;
                     }
-                }
-                // TEST LOGGING (1.12)
-                if (found == 0) {
-                    SKSE::log::info("Kin: {} - the game records no parents or siblings for their other parent, {}", c.name, pName);
-                } else {
-                    std::string who;
-                    for (const auto& e : g_byChild[c.index]) {
-                        who += (who.empty() ? "" : ", ") + e.name + " (" + e.is + ")";
-                    }
-                    SKSE::log::info("Kin: {} through {}: {}", c.name, pName, who);
                 }
             }
         }
