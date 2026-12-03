@@ -44,6 +44,10 @@ kinStageInfantDays: 14.0
 kinStageToddlerDays: 30.0
 kinStageChildDays: 90.0
 kinStageAdolescentDays: 60.0
+# The oldest the clock takes a child (1.13): Adult, Adolescent or Child. A cap,
+# not a rewind - a child past it stays where they are, a grown child stays
+# grown, and other mods' grow-ups are theirs. Adult is the old behaviour.
+kinStageMax: "Adult"
 # THIS DOES NOT SWITCH LIFE STAGES ON OR OFF. Stages, sizing, the bios and the
 # panel are all governed by kinStagesEnabled and work either way. What this
 # decides is WHO OWNS THE BIRTH.

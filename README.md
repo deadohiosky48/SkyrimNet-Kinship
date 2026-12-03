@@ -71,6 +71,13 @@ your hair mods (vanilla only when none of your hair mods has one for them).
   they've grown up. Anyone who grew up before you updated SkyrimNet is caught
   up on your next load.
 
+**Want them to stay little?** Set **Children Stop Aging At** to *Child* or
+*Adolescent* and they stop there and never grow up. Nobody gets younger: a child
+already past the stage you pick stays where they are, and anyone already grown
+stays grown. It only stops Kinship's own growing up, so Fertility Mode's
+trained adults and Beeing Female's grow-up still happen their way. Set it back
+to *Adult* and they carry on from where they stopped.
+
 ---
 
 ## Adopted children
