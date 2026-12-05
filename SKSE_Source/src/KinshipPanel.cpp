@@ -9,6 +9,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <iterator>
+#include <string>
 
 // ImGui is provided BY SKSEMenuFramework through its own namespace rather than
 // linked directly - the framework owns the ImGui context and the render hook.
@@ -289,8 +290,21 @@ namespace Kinship::Panel {
                     }
                 }
 
+                // A FORGOTTEN RECORD STILL OWNS THIS ACTOR. Papyrus refuses to
+                // adopt them a second time, rightly - the old record keeps its
+                // index - but the panel skips forgotten rows, so the button
+                // used to look live and then do nothing. Offer the restore.
+                const Store::Child* forgotten = nullptr;
+                for (const auto& c : Store::Forgotten()) {
+                    if (c.refId == aimedId) {
+                        forgotten = &c;
+                    }
+                }
+
                 const char* why = nullptr;
-                if (already) {
+                if (forgotten) {
+                    why = "forgotten earlier";
+                } else if (already) {
                     why = already->adopted ? "already one of yours - taken in earlier"
                                            : "already on the roster as your child";
                 } else if (sameName) {
@@ -305,7 +319,14 @@ namespace Kinship::Panel {
                 }
                 if (why) ImGui::EndDisabled();
                 ImGui::SameLine();
-                if (why && already) {
+                if (forgotten) {
+                    if (ImGui::Button("Restore their record")) {
+                        PapyrusBridge::RestoreChildAt(forgotten->index);
+                        NoteWrite();
+                    }
+                    ImGui::SameLine();
+                    ImGui::TextDisabled("(%s - row %d)", why, forgotten->index);
+                } else if (why && already) {
                     ImGui::TextDisabled("(%s - row %d)", why, already->index);
                 } else if (why) {
                     ImGui::TextDisabled("(%s - rename one of them first)", why);
@@ -340,6 +361,68 @@ namespace Kinship::Panel {
             }
             if (!ok) ImGui::EndDisabled();
             ImGui::Separator();
+        }
+
+        // Two-step guard for Start over. A flag, like the bulk move: it acts
+        // on everything rather than on a row.
+        bool g_resetConfirm = false;
+
+        void DrawForgotten() {
+            const auto& gone = Store::Forgotten();
+            if (gone.empty()) {
+                return;
+            }
+            const std::string header = "Forgotten records (" + std::to_string(gone.size()) + ")";
+            if (!ImGui::CollapsingHeader(header.c_str())) {
+                return;
+            }
+            ImGui::TextWrapped(
+                "Records you forgot. Restoring one brings it back to the family; set its "
+                "parents again afterwards, because forgetting took them away.");
+            for (const auto& c : gone) {
+                ImGui::PushID(c.index);
+                if (ImGui::SmallButton("Restore")) {
+                    PapyrusBridge::RestoreChildAt(c.index);
+                    NoteWrite();
+                }
+                ImGui::SameLine();
+                ImGui::Text("%s  (row %d)", c.name.c_str(), c.index);
+                ImGui::PopID();
+            }
+        }
+
+        // START OVER. For a store that has gone wrong in ways no single row
+        // explains - or a player who simply wants Kinship fresh on this save.
+        //
+        // In the game, not by deleting a file: since 1.11 every save carries
+        // its own copy of the store and writes it back on load, so deleting
+        // the JSON undoes nothing. Emptying the store here and then saving is
+        // the only reset that sticks.
+        void DrawReset() {
+            if (!ImGui::CollapsingHeader("Start over")) {
+                return;
+            }
+            ImGui::TextWrapped(
+                "Erases every Kinship record for this playthrough: children, parents, "
+                "stages and homes. Children and adults already in the world stay there, "
+                "but Kinship stops treating them as family. Fertility Mode's own records "
+                "are not touched, so a child it still holds can be picked up again on "
+                "the next check.\n\n"
+                "A copy of the records is kept next to them, named .before-reset with the "
+                "date. Save your game afterwards so the reset is kept.");
+            if (g_resetConfirm) {
+                if (ImGui::Button("Really? Erase every record")) {
+                    PapyrusBridge::ResetAllRecords();
+                    g_resetConfirm = false;
+                    NoteWrite();
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("No##reset")) {
+                    g_resetConfirm = false;
+                }
+            } else if (ImGui::Button("Erase all Kinship records")) {
+                g_resetConfirm = true;
+            }
         }
 
         void DrawUnresolvedQueue() {
@@ -977,13 +1060,12 @@ namespace Kinship::Panel {
                                 "Removes this record from the family: hidden here, dropped "
                                 "from both parents' bios, and no longer counted as the "
                                 "player's child.\n\n"
-                                "For records that belong to a different playthrough. The "
-                                "store is one file per install rather than per save, so "
-                                "loading an older save and letting a birth happen again "
-                                "leaves two records for one child - and they can share a "
-                                "name, which is why this acts on the row rather than the "
-                                "name.\n\n"
-                                "The slot is kept, so nothing else shifts. Reversible.");
+                                "For a record that should not be there, such as a birth "
+                                "recorded twice after loading an older save. Two records "
+                                "can share a name, which is why this acts on the row "
+                                "rather than the name.\n\n"
+                                "Reversible: forgotten records are listed under "
+                                "\"Forgotten records\" below, each with a Restore button.");
                             ImGui::PopTextWrapPos();
                             ImGui::EndTooltip();
                         }
@@ -1082,6 +1164,8 @@ namespace Kinship::Panel {
         DrawAddChild();
         DrawAdoptChild();
         DrawTable();
+        DrawForgotten();
+        DrawReset();
 
         // A recorded mother shows as a pressed green button among her
         // alternatives; click another to switch, or "clear" to unset. Nothing

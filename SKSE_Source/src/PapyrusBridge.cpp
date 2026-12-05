@@ -2,6 +2,12 @@
 
 #include "PCH.h"
 
+#include "Store.h"
+
+#include <chrono>
+#include <ctime>
+#include <filesystem>
+
 namespace Kinship::PapyrusBridge {
 
     namespace {
@@ -145,6 +151,49 @@ namespace Kinship::PapyrusBridge {
         auto args = RE::MakeFunctionArguments(std::int32_t(aIndex));
 
         return vm->DispatchStaticCall(kScript, "ForgetChildAtStatic", args, callback);
+    }
+
+    bool RestoreChildAt(std::int32_t aIndex) {
+        auto* vm = VM();
+        if (!vm || aIndex < 0) {
+            return false;
+        }
+        auto callback = RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor>(new NullCallback());
+        auto args = RE::MakeFunctionArguments(std::int32_t(aIndex));
+
+        return vm->DispatchStaticCall(kScript, "RestoreChildAtStatic", args, callback);
+    }
+
+    bool ResetAllRecords() {
+        auto* vm = VM();
+        if (!vm) {
+            return false;
+        }
+        // THE ONE PLACE THIS FILE TOUCHES THE STORE, and only to read it. The
+        // backup is taken here because Papyrus cannot copy a file, and it has
+        // to exist before the script empties the document. Refused without it:
+        // a reset with no way back is not something to do on a player's behalf.
+        const std::filesystem::path store = Store::Path();
+        std::error_code ec;
+        if (std::filesystem::exists(store, ec)) {
+            const auto stamp = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+            std::tm tm{};
+            localtime_s(&tm, &stamp);
+            char suffix[32];
+            std::strftime(suffix, sizeof(suffix), ".before-reset-%Y%m%d%H%M%S", &tm);
+            auto backup = store;
+            backup += suffix;
+            std::filesystem::copy_file(store, backup, std::filesystem::copy_options::overwrite_existing, ec);
+            if (ec) {
+                SKSE::log::error("Reset refused: could not back up the store ({})", ec.message());
+                return false;
+            }
+            SKSE::log::info("Reset: store backed up as {}", backup.filename().string());
+        }
+        auto callback = RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor>(new NullCallback());
+        auto args = RE::MakeFunctionArguments();
+
+        return vm->DispatchStaticCall(kScript, "ResetAllRecordsStatic", args, callback);
     }
 
 

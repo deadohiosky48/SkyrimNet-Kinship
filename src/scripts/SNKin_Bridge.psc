@@ -621,11 +621,25 @@ Event OnMotherDeath(Form akMother, Int aiWasPregnant, Int aiHadBaby)
     If mother == None
         Return
     EndIf
+    ; FERTILITY MODE SAYS "MOTHER" FOR EVERY WOMAN IT TRACKS, which includes
+    ; radiant bandits it picked up an hour ago. Announcing each of those in the
+    ; console read as Kinship tracking random NPCs, so only the ones this mod
+    ; actually cares about - watched, or with children on the roster - are
+    ; reported at info, and nothing is written onto anyone else.
+    Bool watched = StorageUtil.FormListFind(None, "SNKin_Watch", mother) >= 0
+    Bool hasKids = JsonUtil.IntListCount(StoreFile(), ParentPath(mother.GetFormID())) > 0
+    If !watched && !hasKids
+        Diag(LOG_DEBUG(), "Fertility Mode reports a tracked woman died: " + \
+            mother.GetDisplayName() + " - not one Kinship follows.")
+        Return
+    EndIf
     ; Stop watching, but DO NOT touch her stored children. Death does not undo
     ; parentage, and a child asking after a mother who died is exactly the kind
     ; of thing this mod exists to make possible.
-    WatchRemove(mother)
-    StorageUtil.SetIntValue(mother, "SNKin_Awaiting", 0)
+    If watched
+        WatchRemove(mother)
+        StorageUtil.SetIntValue(mother, "SNKin_Awaiting", 0)
+    EndIf
     Diag(LOG_INFO(), "Mother died: " + mother.GetDisplayName() + " - unwatched, records kept.")
 EndEvent
 
@@ -3044,6 +3058,30 @@ Bool Function RestoreChildStatic(String asChildName) Global
     If idx < 0
         Return False
     EndIf
+    Return RestoreAtIndex(idx, asChildName)
+EndFunction
+
+Bool Function RestoreChildAtStatic(Int aiIndex) Global
+    { The panel's Restore. BY ROW, for the reason Forget is: two records can
+      share a name, and a by-name restore would bring back the first of them
+      whichever row was clicked.
+
+      NOTHING CALLED A RESTORE BEFORE 1.12.1. Forget kept the actor tied to
+      its hidden record, so adopting them again was refused - with a log line
+      telling the player to restore a record no button could restore. }
+    If aiIndex < 0 || aiIndex >= JsonUtil.StringListCount(StoreFile(), "roster")
+        Diag(LOG_ERROR(), "RestoreChild: no row " + aiIndex + " on the roster.")
+        Return False
+    EndIf
+    If JsonUtil.GetIntValue(StoreFile(), "child." + aiIndex + ".hidden", 0) != 1
+        Diag(LOG_WARN(), "RestoreChild: row " + aiIndex + " was not forgotten.")
+        Return False
+    EndIf
+    Return RestoreAtIndex(aiIndex, JsonUtil.StringListGet(StoreFile(), "roster", aiIndex))
+EndFunction
+
+Bool Function RestoreAtIndex(Int idx, String asChildName) Global
+    { The restore itself. Both entry points end here. }
     JsonUtil.SetIntValue(StoreFile(), "child." + idx + ".hidden", 0)
     JsonUtil.Save(StoreFile())
     Actor kid = Game.GetFormEx(JsonUtil.GetIntValue(StoreFile(), \
@@ -3063,6 +3101,98 @@ Bool Function RestoreChildStatic(String asChildName) Global
     EndIf
     RefreshChildTotal()
     Diag(LOG_INFO(), "RestoreChild: " + asChildName + " is visible again.")
+    Return True
+EndFunction
+
+Bool Function ResetAllRecordsStatic() Global
+    { Empties this playthrough's store: the panel's Start over.
+
+      IN THE GAME, NOT BY DELETING A FILE. Since 1.11 every save carries its
+      own copy of the store and writes it back while loading, so a player who
+      deletes the JSON gets it back on the next load. Emptying the document
+      here, then saving the game, is the reset that sticks.
+
+      The DLL has already copied the file aside (.before-reset-<time>) before
+      dispatching this; that copy is the only way back.
+
+      EVERY MARK THIS MOD PUT ON AN ACTOR GOES TOO. Children lose the public
+      contract keys, parents their counts, watched mothers their pending
+      birth. Unset rather than zeroed, so each consumer gets back the default
+      it had before Kinship ever saw the actor.
+
+      KEPT: the schema numbers, so the next sweep does not run every migration
+      on an empty document. Actors already in the world stay there - Kinship
+      only stops treating them as family. }
+    Float now = Utility.GetCurrentRealTime()
+    Float held = StorageUtil.GetFloatValue(None, "SNKin_SweepLock", 0.0)
+    If held > 0.0 && held <= now && (now - held) < 30.0
+        Diag(LOG_WARN(), "Reset: a check is running. Nothing was erased - try again in a moment.")
+        Debug.Notification("Kinship is busy - try Start over again in a moment.")
+        Return False
+    EndIf
+    ; Held for the duration, so a sweep cannot write records back mid-reset.
+    StorageUtil.SetFloatValue(None, "SNKin_SweepLock", now)
+
+    String f = StoreFile()
+    Int n = JsonUtil.StringListCount(f, "roster")
+    Int i = 0
+    While i < n
+        Actor kid = Game.GetFormEx(JsonUtil.GetIntValue(f, "child." + i + ".refId", 0)) as Actor
+        If kid
+            StorageUtil.UnsetIntValue(kid, "SNKin_IsPlayerChild")
+            StorageUtil.UnsetIntValue(kid, "SNKin_Bound")
+            StorageUtil.UnsetIntValue(kid, "SNKin_ChildStage")
+            StorageUtil.UnsetIntValue(kid, "SNKin_ChildPlasticity")
+            StorageUtil.UnsetIntValue(kid, "SNKin_ChildRecordId")
+        EndIf
+        i += 1
+    EndWhile
+
+    Int np = JsonUtil.IntListCount(f, "people.ids")
+    i = 0
+    While i < np
+        Actor p = Game.GetFormEx(JsonUtil.IntListGet(f, "people.ids", i)) as Actor
+        If p
+            StorageUtil.UnsetIntValue(p, "SNKin_ChildrenByPlayer")
+        EndIf
+        i += 1
+    EndWhile
+
+    Int nw = StorageUtil.FormListCount(None, "SNKin_Watch")
+    i = 0
+    While i < nw
+        Form m = StorageUtil.FormListGet(None, "SNKin_Watch", i)
+        If m
+            StorageUtil.UnsetIntValue(m, "SNKin_Awaiting")
+            StorageUtil.UnsetFloatValue(m, "SNKin_AwaitingAt")
+            StorageUtil.UnsetFloatValue(m, "SNKin_AwaitingSince")
+            StorageUtil.UnsetFloatValue(m, "SNKin_BornAt")
+            StorageUtil.UnsetIntValue(m, "SNKin_ByPlayer")
+            StorageUtil.UnsetFloatValue(m, "SNKin_LastBaby")
+            StorageUtil.UnsetStringValue(m, "SNKin_LiveFather")
+            StorageUtil.UnsetFormValue(m, "SNKin_LiveFatherRef")
+        EndIf
+        i += 1
+    EndWhile
+    StorageUtil.FormListClear(None, "SNKin_Watch")
+    StorageUtil.FormListClear(None, "SNKin_SweepWho")
+    StorageUtil.SetIntValue(None, "SNKin_PlayerChildTotal", 0)
+
+    Int schema = JsonUtil.GetIntValue(f, "schema", 0)
+    Int peopleSchema = JsonUtil.GetIntValue(f, "peopleSchema", 0)
+    JsonUtil.ClearAll(f)
+    If schema > 0
+        JsonUtil.SetIntValue(f, "schema", schema)
+    EndIf
+    If peopleSchema > 0
+        JsonUtil.SetIntValue(f, "peopleSchema", peopleSchema)
+    EndIf
+    JsonUtil.Save(f)
+
+    StorageUtil.SetFloatValue(None, "SNKin_SweepLock", 0.0)
+    Diag(LOG_WARN(), "Reset: every record erased (" + n + " children, " + np + \
+        " people, " + nw + " watched). The copy taken before is beside the store.")
+    Debug.Notification("Kinship: every record erased. Save your game to keep the reset.")
     Return True
 EndFunction
 

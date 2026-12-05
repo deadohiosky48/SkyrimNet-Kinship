@@ -113,6 +113,16 @@ kept that link, so set them yourself:
 The panel can also give a body to a child Fertility Mode named but never
 spawned.
 
+**Forgot a child by mistake?** Forgotten records are listed at the bottom of
+the panel under *Forgotten records*, each with a **Restore** button. Restoring
+brings the child back; set their parents again afterwards.
+
+**Want to start over?** Panel → *Start over* → **Erase all Kinship records**
+clears every record for that playthrough and keeps a copy beside them. Save
+your game afterwards. Deleting Kinship's JSON file by hand does *not* reset
+anything: each save carries its own copy of the records and puts it back when
+it loads.
+
 ---
 
 ## Install

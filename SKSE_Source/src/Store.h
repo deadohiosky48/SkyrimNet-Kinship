@@ -84,8 +84,10 @@ namespace Kinship::Store {
     // its lists on the render thread while the API is asked on the game's.
     // False, with a_error set, when the file is missing or unreadable.
     struct Person;
+    // Forgotten (tombstoned) records are left out of a_children; pass a_hidden
+    // to collect them instead, for the panel's Restore list.
     bool Parse(const std::string& a_path, std::vector<Child>& a_children, std::vector<Person>& a_people, int& a_schema,
-               std::string& a_error);
+               std::string& a_error, std::vector<Child>* a_hidden = nullptr);
 
     // Forces a reparse. Call after a write has been dispatched to Papyrus -
     // though note dispatch is ASYNCHRONOUS, so an immediate refresh will often
@@ -108,6 +110,11 @@ namespace Kinship::Store {
     };
 
     const std::vector<Child>& Children();
+
+    // Records the player forgot. Kept apart from Children() so nothing that
+    // lists the family can show one by mistake - only the Restore list and the
+    // adoption check read this.
+    const std::vector<Child>& Forgotten();
     const std::vector<Person>& People();
 
     // Children recorded with an unresolved shortlist - the queue the panel

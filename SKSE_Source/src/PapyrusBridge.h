@@ -103,6 +103,15 @@ namespace Kinship::PapyrusBridge {
     // Reversible on the Papyrus side; the record and its index survive.
     bool ForgetChildAt(std::int32_t aIndex);
 
+    // Undoes ForgetChildAt for one row. Parent links are not restored - taking
+    // them away was the point of forgetting - so they are set again by hand.
+    bool RestoreChildAt(std::int32_t aIndex);
+
+    // Empties this playthrough's store and unmarks every actor it had marked.
+    // Copies the file to <store>.before-reset-<time> first; that copy is the
+    // only way back. The caller MUST have confirmed explicitly.
+    bool ResetAllRecords();
+
     // True when the Papyrus VM is up and SNKin_Bridge is loaded. The panel
     // shows itself read-only rather than offering buttons that silently do
     // nothing.

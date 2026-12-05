@@ -130,18 +130,94 @@ String Function AskChildName(String asWord, String asMother) Global
     Return given
 EndFunction
 
-Int Function Pick(String asTitle, String[] asOptions) Global
+Int Function Pick(String asTitle, String[] asOptions, Bool abCancelRow = True) Global
     { One list prompt. Returns the chosen index, or -1 if cancelled.
 
       ShowList takes a start index and a default index; both 0 puts the cursor
-      on the first row, which is what every caller here wants. }
+      on the first row, which is what every caller here wants.
+
+      EVERY LIST ENDS IN A CANCEL ROW unless it already has its own way out
+      (abCancelRow False, for the yes/no confirmations). UILib's list has no
+      reliable back key, and a player who opened the wrong flow had no way out
+      of it but to answer a question that made no sense - one report ended with
+      the game force-closed rather than name a child as its own parent. }
     ; NOT "ui" - UI is a known Papyrus script (UI.OpenCustomMenu and friends)
     ; and a local of that name fails to compile.
     UILIB_1 provider = Lib()
     If provider == None || !asOptions || asOptions.Length == 0
         Return -1
     EndIf
-    Return provider.ShowList(asTitle, asOptions, 0, 0)
+    String[] rows = asOptions
+    If abCancelRow
+        rows = Utility.CreateStringArray(asOptions.Length + 1, "")
+        Int i = 0
+        While i < asOptions.Length
+            rows[i] = asOptions[i]
+            i += 1
+        EndWhile
+        rows[asOptions.Length] = "Cancel"
+    EndIf
+    Int chosen = ShowListOnce(provider, asTitle, rows)
+    If chosen == -2
+        ; Stuck. Unstick it once and ask again; a second failure is reported
+        ; rather than looped on.
+        UnstickLib(provider)
+        chosen = ShowListOnce(provider, asTitle, rows)
+        If chosen == -2
+            Say("Fertility Mode's menu library is not responding - use the F1 panel instead.")
+            SNKin_Bridge.Diag(SNKin_Bridge.LOG_WARN(), "Hotkey menu: UILib still closes every " + \
+                "list at once after being reset. The F1 panel does everything this menu does.")
+            Return -1
+        EndIf
+    EndIf
+    If chosen >= asOptions.Length
+        Return -1
+    EndIf
+    Return chosen
+EndFunction
+
+Int Function ShowListOnce(UILIB_1 akLib, String asTitle, String[] asRows) Global
+    { ShowList, telling a refusal apart from a choice. Returns -2 when UILib
+      answered without opening a list at all.
+
+      UILIB_1 KEEPS A "MENU OPEN" FLAG IN ITS SAVED STATE, and while it is set
+      every ShowList returns -1 at once without showing anything. A menu that
+      never reported closing - a force-quit mid-menu, a menu torn down by
+      another one - can leave it set, and it rides in the save from then on.
+      The flag lives in Fertility Mode's quest, which is why reinstalling
+      Kinship never cleared it: the hotkey simply did nothing, with no message,
+      on every press.
+
+      No person answers a list in a quarter of a second, so an instant -1 is
+      the library refusing, not the player cancelling. }
+    Float started = Utility.GetCurrentRealTime()
+    Int chosen = akLib.ShowList(asTitle, asRows, 0, 0)
+    If chosen < 0 && (Utility.GetCurrentRealTime() - started) < 0.25
+        Return -2
+    EndIf
+    Return chosen
+EndFunction
+
+Function UnstickLib(UILIB_1 akLib) Global
+    { Clears UILib's stuck "menu open" flag through UILib's own handlers.
+
+      The flag is private, but both close events set it false, and the events
+      are ordinary mod events: register the library's own handlers for them,
+      send them, and let UILIB_1 reset itself. A list or text prompt still
+      waiting on that flag then finishes and unregisters as it normally would;
+      the registrations are dropped here too in case none was waiting.
+
+      Safe to send at a keypress: no UILib menu is open then, so no other
+      mod's prompt is listening to be closed by mistake. }
+    akLib.RegisterForModEvent("UILIB_1_listMenuClose", "OnListMenuClose")
+    akLib.RegisterForModEvent("UILIB_1_textInputClose", "OnTextInputClose")
+    akLib.SendModEvent("UILIB_1_listMenuClose", "", -1.0)
+    akLib.SendModEvent("UILIB_1_textInputClose", "", 1.0)
+    Utility.WaitMenuMode(0.5)
+    akLib.UnregisterForModEvent("UILIB_1_listMenuClose")
+    akLib.UnregisterForModEvent("UILIB_1_textInputClose")
+    SNKin_Bridge.Diag(SNKin_Bridge.LOG_WARN(), "Hotkey menu: Fertility Mode's menu library " + \
+        "was stuck with a menu marked open and closed every list at once. Reset it.")
 EndFunction
 
 ; ===========================================================================
@@ -300,7 +376,7 @@ Function AdoptCrosshairChild(Actor akWho) Global
     String[] confirm = new String[2]
     confirm[0] = "Yes - " + nm + " is my child"
     confirm[1] = "No"
-    If Pick("Record " + nm + " as your child?", confirm) != 0
+    If Pick("Record " + nm + " as your child?", confirm, False) != 0
         Diag("declined at the confirmation for " + nm)
         Return
     EndIf
@@ -328,7 +404,7 @@ Function RepairRecords() Global
     String[] confirm = new String[2]
     confirm[0] = "Repair " + broken + " broken record(s)"
     confirm[1] = "Leave them alone"
-    If Pick("Repair records?", confirm) != 0
+    If Pick("Repair records?", confirm, False) != 0
         Return
     EndIf
     Int fixedCount = SNKin_Bridge.RepairFormDrift()
@@ -364,7 +440,7 @@ Function ReviewFuture() Global
     String[] first = new String[2]
     first[0] = "Keep them (I am going back to a later save)"
     first[1] = "Review deleting them"
-    If Pick(n + " child record(s) are dated after this save", first) != 1
+    If Pick(n + " child record(s) are dated after this save", first, False) != 1
         Return
     EndIf
 
@@ -376,7 +452,7 @@ Function ReviewFuture() Global
     String[] confirm = new String[2]
     confirm[0] = "No, keep them"
     confirm[1] = "Yes - permanently delete these " + n + " record(s)"
-    If Pick("This erases who their parents were, for good", confirm) == 1
+    If Pick("This erases who their parents were, for good", confirm, False) == 1
         Int gone = SNKin_Bridge.ForgetFutureChildren()
         Say(gone + " record(s) deleted.")
     EndIf
@@ -513,6 +589,33 @@ Function AssignCrosshairParent(Actor akWho) Global
         Return
     EndIf
     Diag("assign-parent: " + who.GetDisplayName() + " (" + who.GetFormID() + ")")
+
+    ; ASK WHICH WAY ROUND, unless the store already answers it. Pointing at
+    ; your own child and choosing this entry is the natural mistake - it is
+    ; the entry that mentions the crosshair - and it used to lead straight to
+    ; "which child is <the child> a parent of?", with themselves in the list.
+    Int id = who.GetFormID()
+    String f = SNKin_Bridge.StoreFile()
+    Int asChild = JsonUtil.GetIntValue(f, "ref." + id + ".child", -1)
+    If asChild >= 0 && JsonUtil.GetIntValue(f, "child." + asChild + ".hidden", 0) == 1
+        Say(who.GetDisplayName() + "'s record was forgotten. Restore it in the F1 panel, " + \
+            "under Forgotten records.")
+        Diag("assign-parent: " + who.GetDisplayName() + " is forgotten record " + asChild)
+        Return
+    EndIf
+    If asChild < 0 && JsonUtil.IntListCount(f, SNKin_Bridge.ParentPath(id)) == 0
+        String nm = who.GetDisplayName()
+        String[] ways = new String[2]
+        ways[0] = nm + " is my child"
+        ways[1] = nm + " is a parent of one of my children"
+        Int way = Pick("Who is " + nm + "?", ways)
+        If way == 0
+            AdoptCrosshairChild(who)
+            Return
+        ElseIf way != 1
+            Return
+        EndIf
+    EndIf
     AssignTo(who)
 EndFunction
 
@@ -558,6 +661,11 @@ Function AssignTo(Actor akParent) Global
         Return
     EndIf
     String childName = JsonUtil.StringListGet(SNKin_Bridge.StoreFile(), "roster", childIdx)
+    If JsonUtil.GetIntValue(SNKin_Bridge.StoreFile(), "child." + childIdx + ".refId", 0) == akParent.GetFormID()
+        Say(childName + " cannot be their own parent.")
+        Diag("assign-parent: refused " + childName + " as their own parent")
+        Return
+    EndIf
 
     Int isFather = PickRole(akParent, childName)
     If isFather < 0
@@ -574,7 +682,7 @@ Function AssignTo(Actor akParent) Global
     String[] yesNo = new String[2]
     yesNo[0] = "Yes - record it"
     yesNo[1] = "No - cancel"
-    If Pick(akParent.GetDisplayName() + " is " + childName + "'s " + role + "?", yesNo) != 0
+    If Pick(akParent.GetDisplayName() + " is " + childName + "'s " + role + "?", yesNo, False) != 0
         Return
     EndIf
 

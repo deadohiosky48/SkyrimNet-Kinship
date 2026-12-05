@@ -11,6 +11,7 @@ namespace Kinship::Store {
 
     namespace {
         std::vector<Child> g_children;
+        std::vector<Child> g_forgotten;
         std::vector<Person> g_people;
         int g_schema = 0;
         bool g_loaded = false;
@@ -128,8 +129,11 @@ namespace Kinship::Store {
     }
 
     bool Parse(const std::string& a_path, std::vector<Child>& a_children, std::vector<Person>& a_people, int& a_schema,
-               std::string& a_error) {
+               std::string& a_error, std::vector<Child>* a_hidden) {
         a_children.clear();
+        if (a_hidden) {
+            a_hidden->clear();
+        }
         a_people.clear();
         a_schema = 0;
         a_error.clear();
@@ -191,7 +195,11 @@ namespace Kinship::Store {
             c.candidateIds = GetIntList(root, key + "candidates");
             c.candidateNames = GetStringList(root, key + "candidateNames");
             if (c.hidden) {
-                continue;   // slot stays in the file so indices never shift
+                // The slot stays in the file so indices never shift.
+                if (a_hidden) {
+                    a_hidden->push_back(std::move(c));
+                }
+                continue;
             }
             a_children.push_back(std::move(c));
         }
@@ -221,7 +229,7 @@ namespace Kinship::Store {
     }
 
     void Reload() {
-        g_loaded = Parse(Path(), g_children, g_people, g_schema, g_error);
+        g_loaded = Parse(Path(), g_children, g_people, g_schema, g_error, &g_forgotten);
     }
 
     bool RefreshIfChanged() {
@@ -246,6 +254,7 @@ namespace Kinship::Store {
     }
 
     const std::vector<Child>& Children() { return g_children; }
+    const std::vector<Child>& Forgotten() { return g_forgotten; }
     const std::vector<Person>& People() { return g_people; }
     int SchemaVersion() { return g_schema; }
     bool Loaded() { return g_loaded; }
