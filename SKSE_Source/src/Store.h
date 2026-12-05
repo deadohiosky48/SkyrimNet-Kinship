@@ -47,6 +47,22 @@ namespace Kinship::Store {
         // any package this mod could apply - and marks the row, because "this
         // one is not ours to move" is otherwise invisible.
         bool adopted = false;
+        // HOW EACH PARENT IS A PARENT (1.12.1): 1 by birth, 2 adoptive. Never
+        // 0 here - a record from before 1.12.1 has no kind written, and reads
+        // as adoptive on both sides when `adopted` is set, by birth otherwise,
+        // which is what its bio always said. `adopted` keeps its mechanical
+        // meaning (the record is for a person who already existed); what the
+        // family is told comes from these.
+        int motherKind = 1;
+        int fatherKind = 1;
+        bool TakenInByAll() const {
+            const bool hasMother = motherId != 0 || !motherName.empty();
+            const bool hasFather = fatherId != 0 || !fatherName.empty();
+            if (!hasMother && !hasFather) {
+                return adopted;
+            }
+            return (!hasMother || motherKind == 2) && (!hasFather || fatherKind == 2);
+        }
         // Taken into the record by hand or in a sweep (AddChildStatic,
         // AdoptChild): `born` is then the day it was recorded, not the day
         // the child was born. Births claimed at labour carry a source instead.

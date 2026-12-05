@@ -373,14 +373,27 @@ Function AdoptCrosshairChild(Actor akWho) Global
     ; whether this function had even run. A path whose failures are invisible
     ; cannot be diagnosed from a save that has already moved on.
     Diag("chose " + nm + " (" + who.GetFormID() + ")")
-    String[] confirm = new String[2]
-    confirm[0] = "Yes - " + nm + " is my child"
-    confirm[1] = "No"
-    If Pick("Record " + nm + " as your child?", confirm, False) != 0
+    ; BORN OR TAKEN IN, asked here rather than assumed (1.12.1). Every child
+    ; recorded this way used to be described as adopted, including one a
+    ; female player had borne herself.
+    String borne = "Yes - I fathered " + nm
+    If Game.GetPlayer().GetActorBase().GetSex() == 1
+        borne = "Yes - I gave birth to " + nm
+    EndIf
+    String[] confirm = new String[3]
+    confirm[0] = borne
+    confirm[1] = "Yes - I took " + nm + " in"
+    confirm[2] = "No"
+    Int answer = Pick("Record " + nm + " as your child?", confirm, False)
+    If answer != 0 && answer != 1
         Diag("declined at the confirmation for " + nm)
         Return
     EndIf
-    If SNKin_Bridge.AdoptChild(who)
+    Int kind = SNKin_Bridge.KIND_ADOPTIVE()
+    If answer == 0
+        kind = SNKin_Bridge.KIND_BIRTH()
+    EndIf
+    If SNKin_Bridge.AdoptChild(who, -1, kind)
         Say(nm + " is now recorded as your child.")
     Else
         ; The bridge has already logged WHICH of the four refusals this was, at

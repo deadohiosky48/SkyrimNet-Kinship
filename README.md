@@ -73,14 +73,21 @@ your hair mods (vanilla only when none of your hair mods has one for them).
 
 ---
 
-## Adopted children
+## Adopted children, and children who already exist
 
 A child you adopted, through Hearthfire or any adoption mod, can join the
-family like any other: parents in their bio and a life stage that advances.
+family like any other: parents in their bio and a life stage that advances. So
+can a custom NPC who is your own child by birth.
 
-Look at them, open the **F1 panel** → *Take in a child who already exists* →
-**Adopt \<name\>**. They start at **child** and age from there, and grow up like
-any other child when they reach adult.
+Look at them, open the **F1 panel** → *Add a child who already exists*, choose
+**I took them in** or **I'm their birth parent**, then **Add \<name\> as my
+child**. They start at **child** and age from there, and grow up like any other
+child when they reach adult.
+
+**Birth or adoptive is set for each parent.** A child can be yours by birth and
+taken in by your spouse, or the other way round, and each bio says so: the
+child's, and each parent's. Change it from the panel with **Edit** on their row,
+under each parent's name.
 
 Children **Hearthfire** adopted stay children: Hearthfire's family life is
 built around them, so Kinship leaves them to it. Their bio still treats them as
@@ -105,7 +112,10 @@ Children who already existed when you installed Kinship are recorded with you
 as their father. Their mothers can't be recovered, because Fertility Mode never
 kept that link, so set them yourself:
 
-- **F1 panel:** pick the child and set their mother, father, name or stage.
+- **F1 panel:** pick the child and set their mother, father, name or stage,
+  and whether each parent is a birth or an adoptive parent. Your own character
+  can be either parent: if they aren't in the list, type `14` in the FormID box
+  beside it.
 - **Hotkey (Left Shift + 9):** look at the mother, press the hotkey, choose
   *Assign the person under my crosshair*, then pick her child. The hotkey menu
   needs Fertility Mode.
@@ -156,7 +166,8 @@ Kinship can be read without depending on it at compile time.
 
 - **SkyrimNet decorators:** `get_kinship(actorUUID)` returns the speaker's or
   target's family as JSON (`known`, `role`, `name`, `father`, `mother`,
-  `children`, …). Anyone related to the player's children through their other
+  `children`, …), and on a child `motherKind` and `fatherKind`, each
+  `"birth"` or `"adoptive"`. Anyone related to the player's children through their other
   parent carries `kin`, a list of `name` and `is` ("granddaughter", "uncle",
   "cousin"), and with nothing else recorded their `role` is `"relative"`.
   `kinship_is_child` and `kinship_is_parent` return `"1"` or

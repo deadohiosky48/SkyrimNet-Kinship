@@ -142,6 +142,39 @@ namespace Kinship::PapyrusBridge {
         return vm->DispatchStaticCall(kScript, "AdoptChildStatic", args, callback);
     }
 
+    bool AdoptChildAs(std::int32_t aRefFormID, std::int32_t aStage, std::int32_t aKind) {
+        auto* vm = VM();
+        if (!vm || aRefFormID == 0) {
+            return false;
+        }
+        auto callback = RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor>(new NullCallback());
+        auto args = RE::MakeFunctionArguments(
+            std::int32_t(aRefFormID),
+            std::int32_t(aStage),
+            std::int32_t(aKind));
+
+        return vm->DispatchStaticCall(kScript, "AdoptChildAsStatic", args, callback);
+    }
+
+    bool EditParentsAt(std::int32_t aIndex, std::int32_t aMotherId, std::int32_t aFatherId,
+                       std::int32_t aMotherKind, std::int32_t aFatherKind, bool aChangeMother, bool aChangeFather) {
+        auto* vm = VM();
+        if (!vm || aIndex < 0) {
+            return false;
+        }
+        auto callback = RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor>(new NullCallback());
+        auto args = RE::MakeFunctionArguments(
+            std::int32_t(aIndex),
+            std::int32_t(aMotherId),
+            std::int32_t(aFatherId),
+            std::int32_t(aMotherKind),
+            std::int32_t(aFatherKind),
+            std::int32_t(aChangeMother ? 1 : 0),
+            std::int32_t(aChangeFather ? 1 : 0));
+
+        return vm->DispatchStaticCall(kScript, "EditParentsAtStatic", args, callback);
+    }
+
     bool ForgetChildAt(std::int32_t aIndex) {
         auto* vm = VM();
         if (!vm || aIndex < 0) {

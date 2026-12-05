@@ -2778,14 +2778,158 @@ Bool Function IsAdopted(Int aiIdx) Global
 EndFunction
 
 Bool Function AdoptChildStatic(Int aiRefId, Int aiStage) Global
-    { The DLL's entry point. aiStage of -1 means "decide from the body".
+    { The DLL's entry point before 1.12.1. aiStage of -1 means "decide from the
+      body". Kept for a DLL older than these scripts; it records the player as
+      a parent who took the child in, which is all it ever meant.
 
       SIGNED, like every other FormID crossing this boundary - Papyrus has no
       unsigned type and Game.GetFormEx takes the full range. }
-    Return AdoptChild(Game.GetFormEx(aiRefId) as Actor, aiStage)
+    Return AdoptChild(Game.GetFormEx(aiRefId) as Actor, aiStage, KIND_ADOPTIVE())
 EndFunction
 
-Bool Function AdoptChild(Actor akWho, Int aiStage = -1) Global
+Bool Function AdoptChildAsStatic(Int aiRefId, Int aiStage, Int aiKind) Global
+    { The panel's "Add as my child" (1.12.1). aiKind says how the PLAYER is
+      this child's parent: KIND_BIRTH or KIND_ADOPTIVE. }
+    Return AdoptChild(Game.GetFormEx(aiRefId) as Actor, aiStage, aiKind)
+EndFunction
+
+; ===========================================================================
+; HOW EACH PARENT IS A PARENT (1.12.1)
+;
+; child.N.motherKind / child.N.fatherKind: 1 by birth, 2 adoptive. 0 or
+; missing on every record made before 1.12.1, and read then from the record's
+; `adopted` flag - so nothing already recorded changes meaning.
+;
+; `adopted` ITSELF NO LONGER SAYS WHO BORE WHOM. It says the record was made
+; for a person who already existed - a persistent NPC claimed by hand rather
+; than a birth a fertility mod reported - and the mechanics that depend on that
+; (no baby item to take, stage inference, Hearthfire's hold, Forget handing a
+; persistent NPC back) still read it. What the BIO says comes from the kinds,
+; per parent: a female player can have borne a child who was a custom NPC all
+; along, and her husband can have taken that child in as his own.
+; ===========================================================================
+
+Int Function KIND_BIRTH() Global
+    Return 1
+EndFunction
+
+Int Function KIND_ADOPTIVE() Global
+    Return 2
+EndFunction
+
+Int Function ParentKind(Int aiIdx, Int aiIsFather) Global
+    { KIND_BIRTH or KIND_ADOPTIVE for one parent slot, whether or not anyone
+      is recorded in it. }
+    If aiIdx < 0
+        Return KIND_BIRTH()
+    EndIf
+    String field = "child." + aiIdx + ".motherKind"
+    If aiIsFather == 1
+        field = "child." + aiIdx + ".fatherKind"
+    EndIf
+    Int k = JsonUtil.GetIntValue(StoreFile(), field, 0)
+    If k == KIND_BIRTH() || k == KIND_ADOPTIVE()
+        Return k
+    EndIf
+    If IsAdopted(aiIdx)
+        Return KIND_ADOPTIVE()
+    EndIf
+    Return KIND_BIRTH()
+EndFunction
+
+Bool Function TakenInByAll(Int aiIdx) Global
+    { True when every RECORDED parent took this child in and none bore or
+      fathered them - what `adopted` meant to a bio before 1.12.1, and what the
+      decorators and the read API still publish under that name. A child with
+      no parent recorded at all reads as the record's own flag. }
+    String f = StoreFile()
+    Bool hasMother = JsonUtil.GetIntValue(f, "child." + aiIdx + ".motherId", 0) != 0 || \
+        JsonUtil.GetStringValue(f, "child." + aiIdx + ".mother", "") != ""
+    Bool hasFather = JsonUtil.GetIntValue(f, "child." + aiIdx + ".fatherId", 0) != 0 || \
+        JsonUtil.GetStringValue(f, "child." + aiIdx + ".father", "") != ""
+    If !hasMother && !hasFather
+        Return IsAdopted(aiIdx)
+    EndIf
+    If hasMother && ParentKind(aiIdx, 0) == KIND_BIRTH()
+        Return False
+    EndIf
+    If hasFather && ParentKind(aiIdx, 1) == KIND_BIRTH()
+        Return False
+    EndIf
+    Return True
+EndFunction
+
+String Function KindWord(Int aiKind) Global
+    If aiKind == KIND_ADOPTIVE()
+        Return "adoptive"
+    EndIf
+    Return "birth"
+EndFunction
+
+Bool Function SetParentKindAtStatic(Int aiIdx, Int aiIsFather, Int aiKind) Global
+    { Says whether one parent slot is a birth parent or an adoptive one. By
+      row, like Forget and Restore, because the roster can hold a name twice.
+      Written whether or not anyone is in the slot yet, so the answer is there
+      when the parent is. }
+    If aiIdx < 0 || aiIdx >= JsonUtil.StringListCount(StoreFile(), "roster")
+        Diag(LOG_ERROR(), "SetParentKind: no row " + aiIdx + " on the roster.")
+        Return False
+    EndIf
+    If aiKind != KIND_BIRTH() && aiKind != KIND_ADOPTIVE()
+        Diag(LOG_ERROR(), "SetParentKind: " + aiKind + " is neither birth (1) nor adoptive (2).")
+        Return False
+    EndIf
+    String role = "mother"
+    If aiIsFather == 1
+        role = "father"
+    EndIf
+    JsonUtil.SetIntValue(StoreFile(), "child." + aiIdx + "." + role + "Kind", aiKind)
+    JsonUtil.Save(StoreFile())
+    Diag(LOG_INFO(), "SetParentKind: " + JsonUtil.StringListGet(StoreFile(), "roster", aiIdx) + \
+        "'s " + role + " is their " + KindWord(aiKind) + " parent.")
+    Return True
+EndFunction
+
+Bool Function EditParentsAtStatic(Int aiIdx, Int aiMotherId, Int aiFatherId, Int aiMotherKind, Int aiFatherKind, \
+        Int aiChangeMother, Int aiChangeFather) Global
+    { The panel's Save for both parent slots, in ONE call (1.12.1).
+
+      ONE CALL BECAUSE THE ORDER MATTERS. Moving the player from father to
+      mother means clearing the father before setting the mother - SetParent
+      refuses one person as both parents - and two separate dispatches set the
+      mother first and were refused. Here clears run first, then sets, then
+      the kinds, on one stack.
+
+      aiChangeMother / aiChangeFather are 1 when that slot was edited; its id
+      is then the new parent, or 0 to clear it. A kind of 0 leaves it alone. }
+    If aiIdx < 0 || aiIdx >= JsonUtil.StringListCount(StoreFile(), "roster")
+        Diag(LOG_ERROR(), "EditParents: no row " + aiIdx + " on the roster.")
+        Return False
+    EndIf
+    String nm = JsonUtil.StringListGet(StoreFile(), "roster", aiIdx)
+    Bool ok = True
+    If aiChangeMother == 1 && aiMotherId == 0
+        ok = ClearParentStatic(nm, 0) && ok
+    EndIf
+    If aiChangeFather == 1 && aiFatherId == 0
+        ok = ClearParentStatic(nm, 1) && ok
+    EndIf
+    If aiChangeMother == 1 && aiMotherId != 0
+        ok = SetParentByIdStatic(nm, aiMotherId, 0) && ok
+    EndIf
+    If aiChangeFather == 1 && aiFatherId != 0
+        ok = SetParentByIdStatic(nm, aiFatherId, 1) && ok
+    EndIf
+    If aiMotherKind != 0 && aiMotherKind != ParentKind(aiIdx, 0)
+        ok = SetParentKindAtStatic(aiIdx, 0, aiMotherKind) && ok
+    EndIf
+    If aiFatherKind != 0 && aiFatherKind != ParentKind(aiIdx, 1)
+        ok = SetParentKindAtStatic(aiIdx, 1, aiFatherKind) && ok
+    EndIf
+    Return ok
+EndFunction
+
+Bool Function AdoptChild(Actor akWho, Int aiStage = -1, Int aiKind = 2) Global
     { Puts an actor who already exists onto the roster as the player's child.
 
       FOR HEARTHFIRE ADOPTIONS FIRST, but nothing here is Hearthfire-specific
@@ -2863,6 +3007,17 @@ Bool Function AdoptChild(Actor akWho, Int aiStage = -1) Global
     BindChildRef(akWho, idx)
     MarkChildActor(akWho, idx)
 
+    ; HOW THE PLAYER IS THEIR PARENT, and the same for the other slot until
+    ; someone says otherwise: a child you bore is most often your partner's by
+    ; birth too, and a child you took in was most often taken in by both of
+    ; you. Either is one click to change in the panel.
+    If aiKind != KIND_BIRTH()
+        aiKind = KIND_ADOPTIVE()
+    EndIf
+    JsonUtil.SetIntValue(StoreFile(), "child." + idx + ".motherKind", aiKind)
+    JsonUtil.SetIntValue(StoreFile(), "child." + idx + ".fatherKind", aiKind)
+    JsonUtil.Save(StoreFile())
+
     ; THE PLAYER IS THE PARENT, on whichever side they are. Taken from sex
     ; rather than assumed, the same rule the rest of the store follows - a
     ; female player is a mother, not a father with a different pronoun.
@@ -2887,9 +3042,10 @@ Bool Function AdoptChild(Actor akWho, Int aiStage = -1) Global
     PlantStage(idx, stage)
 
     RefreshChildTotal()
-    Diag(LOG_INFO(), "Adopted " + nm + " as record " + idx + ", planted at " + \
-        StageName(stage) + ". Kinship records them and ages them; it does NOT " + \
-        "move them or manage their home - their adoption quest already does.")
+    Diag(LOG_INFO(), "Recorded " + nm + " as record " + idx + " (the player is their " + \
+        KindWord(aiKind) + " parent), planted at " + StageName(stage) + \
+        ". Kinship records them and ages them; it does NOT move them or manage " + \
+        "their home - whatever holds them already does.")
     If Notify()
         Debug.Notification("[Kinship] " + nm + " is now recorded as your child")
     EndIf

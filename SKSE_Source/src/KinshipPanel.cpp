@@ -199,6 +199,10 @@ namespace Kinship::Panel {
         // ---- adoption -------------------------------------------------------
         char g_adoptHex[16] = "";
         int g_adoptStage = 0;   // index into kAdoptStages below
+        // How the player is this child's parent (1.12.1): 2 took them in, 1
+        // by birth. Every child added here used to be described as adopted,
+        // including one a female player had borne herself.
+        int g_adoptKind = 2;
 
         // -1 is "decide from the body", which is the first entry and the
         // default. Newborn and infant are deliberately absent: they are the two
@@ -210,14 +214,28 @@ namespace Kinship::Panel {
         const int kAdoptStageValues[] = { -1, 2, 3, 4, 5 };
 
         void DrawAdoptChild() {
-            if (!ImGui::CollapsingHeader("Take in a child who already exists")) {
+            if (!ImGui::CollapsingHeader("Add a child who already exists")) {
                 return;
             }
             ImGui::TextWrapped(
-                "For a child you adopted through Hearthfire or any other mod. Kinship "
-                "starts keeping their record, renders their parentage to SkyrimNet and "
-                "ages them through the life stages - it does not move them or manage "
-                "their home, which their adoption already does better.");
+                "For a child who is already in the world: one you adopted through "
+                "Hearthfire or any other mod, or a custom NPC who is your own child. "
+                "Kinship starts keeping their record, renders their parentage to "
+                "SkyrimNet and ages them through the life stages.");
+
+            ImGui::RadioButton("I took them in", &g_adoptKind, 2);
+            ImGui::SameLine();
+            ImGui::RadioButton("I'm their birth parent", &g_adoptKind, 1);
+            if (ImGui::IsItemHovered()) {
+                ImGui::BeginTooltip();
+                ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0f);
+                ImGui::TextUnformatted(
+                    "What their bio says about you: that you bore or fathered them, or "
+                    "that you took them in. Their other parent starts the same way; "
+                    "change either one afterwards with Edit on their row.");
+                ImGui::PopTextWrapPos();
+                ImGui::EndTooltip();
+            }
 
             // THE STAGE IS CHOSEN FIRST because both buttons below use it, and
             // a control that silently governs the button above it is a control
@@ -305,16 +323,15 @@ namespace Kinship::Panel {
                 if (forgotten) {
                     why = "forgotten earlier";
                 } else if (already) {
-                    why = already->adopted ? "already one of yours - taken in earlier"
-                                           : "already on the roster as your child";
+                    why = "already on the roster as your child";
                 } else if (sameName) {
                     why = "a different child on the roster already has this name";
                 }
 
                 if (why) ImGui::BeginDisabled();
-                const std::string label = std::string("Adopt ") + aimedName;
+                const std::string label = std::string("Add ") + aimedName + " as my child";
                 if (ImGui::Button(label.c_str())) {
-                    PapyrusBridge::AdoptChild(aimedId, kAdoptStageValues[g_adoptStage]);
+                    PapyrusBridge::AdoptChildAs(aimedId, kAdoptStageValues[g_adoptStage], g_adoptKind);
                     NoteWrite();
                 }
                 if (why) ImGui::EndDisabled();
@@ -355,7 +372,7 @@ namespace Kinship::Panel {
                 // negative rather than overflowing into nothing.
                 const auto id = static_cast<std::int32_t>(
                     static_cast<std::uint32_t>(std::strtoul(s, nullptr, 16)));
-                PapyrusBridge::AdoptChild(id, kAdoptStageValues[g_adoptStage]);
+                PapyrusBridge::AdoptChildAs(id, kAdoptStageValues[g_adoptStage], g_adoptKind);
                 g_adoptHex[0] = '\0';
                 NoteWrite();
             }
@@ -485,6 +502,8 @@ namespace Kinship::Panel {
         int g_editIndex = -1;              // roster index being edited, -1 = none
         std::int32_t g_editMother = 0;
         std::int32_t g_editFather = 0;
+        int g_editMotherKind = 1;   // 1 by birth, 2 adoptive
+        int g_editFatherKind = 1;
         int g_editStage = -1;
         char g_editName[64] = "";   // the child's name, editable in the row
         // Row index awaiting a second click before a body is spawned. -1 = none.
@@ -590,6 +609,27 @@ namespace Kinship::Panel {
             ImGui::PopID();
         }
 
+        // By birth or adoptive, under a parent slot being edited (1.12.1).
+        void DrawKindCombo(const char* aId, int& aKind) {
+            static const char* const kKinds[] = { "by birth", "adoptive" };
+            int pick = aKind == 2 ? 1 : 0;
+            ImGui::PushID(aId);
+            ImGui::SetNextItemWidth(150.0f);
+            if (ImGui::Combo("##kind", &pick, kKinds, 2)) {
+                aKind = pick == 1 ? 2 : 1;
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::BeginTooltip();
+                ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0f);
+                ImGui::TextUnformatted(
+                    "Whether this parent bore or fathered the child, or took them in. "
+                    "Both bios say it: the child's, and this parent's.");
+                ImGui::PopTextWrapPos();
+                ImGui::EndTooltip();
+            }
+            ImGui::PopID();
+        }
+
         // One parent slot: a filterable list of everyone we know, plus Clear.
         //
         // The list is OUR roster, not FMR's. Sourcing it from FMR's tracked
@@ -601,6 +641,8 @@ namespace Kinship::Panel {
             g_editIndex = aChild.index;
             g_editMother = aChild.motherId;
             g_editFather = aChild.fatherId;
+            g_editMotherKind = aChild.motherKind;
+            g_editFatherKind = aChild.fatherKind;
 
             // PRESELECT THE CURRENT VALUE even when only a NAME was recorded.
             //
@@ -630,19 +672,17 @@ namespace Kinship::Panel {
         // saving an untouched row is a no-op rather than a pile of redundant
         // writes and log lines.
         void SaveEdit(const Store::Child& aChild) {
-            if (g_editMother != aChild.motherId) {
-                if (g_editMother == 0) {
-                    PapyrusBridge::ClearParent(aChild.name, 0);
-                } else {
-                    PapyrusBridge::SetParentById(aChild.name, g_editMother, 0);
-                }
-            }
-            if (g_editFather != aChild.fatherId) {
-                if (g_editFather == 0) {
-                    PapyrusBridge::ClearParent(aChild.name, 1);
-                } else {
-                    PapyrusBridge::SetParentById(aChild.name, g_editFather, 1);
-                }
+            // BOTH SLOTS IN ONE DISPATCH (1.12.1). Moving the player from
+            // father to mother needs the father cleared before the mother is
+            // set, and as two dispatches the mother went first and was refused.
+            const bool motherChanged = g_editMother != aChild.motherId;
+            const bool fatherChanged = g_editFather != aChild.fatherId;
+            const bool kindsChanged = g_editMotherKind != aChild.motherKind ||
+                                      g_editFatherKind != aChild.fatherKind;
+            if (motherChanged || fatherChanged || kindsChanged) {
+                PapyrusBridge::EditParentsAt(aChild.index, g_editMother, g_editFather,
+                                             g_editMotherKind, g_editFatherKind,
+                                             motherChanged, fatherChanged);
             }
             // ONLY ON A REAL CHANGE. Sending the current value back would still
             // re-plant the stage and reset the aging stamp, quietly restarting
@@ -734,7 +774,7 @@ namespace Kinship::Panel {
                     // took in, and nothing else in the row shows it - the
                     // parentage reads the same either way, which is precisely
                     // what the prompt must NOT do.
-                    if (c.adopted) {
+                    if (c.TakenInByAll()) {
                         ImGui::SameLine();
                         ImGui::TextDisabled("(adopted)");
                         if (ImGui::IsItemHovered()) {
@@ -765,19 +805,29 @@ namespace Kinship::Panel {
                 ImGui::TableNextColumn();
                 if (editing) {
                     DrawParentCombo("mother", 1, c.motherName.c_str(), g_editMother, g_motherHex, sizeof(g_motherHex));
+                    DrawKindCombo("motherkind", g_editMotherKind);
                 } else if (c.motherName.empty()) {
                     ImGui::TextDisabled("unknown");
                 } else {
                     ImGui::Text("%s", c.motherName.c_str());
+                    if (c.motherKind == 2) {
+                        ImGui::SameLine();
+                        ImGui::TextDisabled("(adoptive)");
+                    }
                 }
 
                 ImGui::TableNextColumn();
                 if (editing) {
                     DrawParentCombo("father", 0, c.fatherName.c_str(), g_editFather, g_fatherHex, sizeof(g_fatherHex));
+                    DrawKindCombo("fatherkind", g_editFatherKind);
                 } else if (c.fatherName.empty()) {
                     ImGui::TextDisabled("unknown");
                 } else {
                     ImGui::Text("%s", c.fatherName.c_str());
+                    if (c.fatherKind == 2) {
+                        ImGui::SameLine();
+                        ImGui::TextDisabled("(adoptive)");
+                    }
                 }
 
                 // LIFE STAGE. The setting text and the runtime warning both

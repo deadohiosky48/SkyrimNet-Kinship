@@ -189,6 +189,13 @@ namespace Kinship::Store {
                       Get<std::int32_t>(root, "int", key + "babyTaken", 0) == 1;
             c.needsName = Get<std::int32_t>(root, "int", key + "needsName", 0) == 1;
             c.adopted = Get<std::int32_t>(root, "int", key + "adopted", 0) == 1;
+            // The same fallback SNKin_Bridge.ParentKind applies.
+            const auto kindOr = [&](const char* a_field) {
+                const auto k = Get<std::int32_t>(root, "int", key + a_field, 0);
+                return (k == 1 || k == 2) ? k : (c.adopted ? 2 : 1);
+            };
+            c.motherKind = kindOr("motherKind");
+            c.fatherKind = kindOr("fatherKind");
             c.manual = Get<std::int32_t>(root, "int", key + "manual", 0) == 1;
             c.source = Get<std::int32_t>(root, "int", key + "source", 0);
             c.home = Get<std::string>(root, "string", key + "home", "");

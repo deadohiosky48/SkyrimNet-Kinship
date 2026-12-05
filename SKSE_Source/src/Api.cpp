@@ -80,7 +80,12 @@ namespace Kinship::Api {
                     out.push_back({ { "name", c.name },
                                     { "child", c.gender },
                                     { "stage", c.stage },
-                                    { "adopted", c.adopted },
+                                    // Taken in by every recorded parent,
+                                    // as before 1.12.1; each parent's own
+                                    // kind is beside it.
+                                    { "adopted", c.TakenInByAll() },
+                                    { "motherKind", c.motherKind == 2 ? "adoptive" : "birth" },
+                                    { "fatherKind", c.fatherKind == 2 ? "adoptive" : "birth" },
                                     { "inWorld", c.hasBody },
                                     { "born", c.born },
                                     // A real birth day, not the day a child
@@ -118,7 +123,8 @@ namespace Kinship::Api {
                     out.push_back({ { "name", c.name },
                                     { "child", c.gender },
                                     { "stage", c.stage },
-                                    { "adopted", c.adopted },
+                                    // THIS parent's kind (1.12.1).
+                                    { "adopted", (mother == a_parentFormId ? c.motherKind : c.fatherKind) == 2 },
                                     { "inWorld", c.hasBody },
                                     { "born", c.born },
                                     { "refId", c.hasBody ? Id(c.refId) : 0u } });

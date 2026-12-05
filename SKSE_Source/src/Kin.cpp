@@ -141,12 +141,23 @@ namespace Kinship::Kin {
                 const int   pSex = SexOf(p);
                 const int   cSex = c.gender == "daughter" ? 1 : c.gender == "son" ? 0 : -1;
                 const auto  childWord = Sexed(cSex, "daughter", "son", "child");
-                const auto  verb = c.adopted ? " took in with " : " had with ";
+                // PER PARENT (1.12.1). The other parent's family is the
+                // child's family whichever way that parent came to them; only
+                // the wording of how they came changes.
+                const bool otherBore = (playerIsMother ? c.fatherKind : c.motherKind) == 1;
+                const bool playerBore = (playerIsMother ? c.motherKind : c.fatherKind) == 1;
                 const auto  stage = StageWord(c.stage);
                 const auto  still = stage.empty() ? "" : ", still " + std::string(stage[0] == 'a' || stage[0] == 'i' ? "an " : "a ") + stage;
                 // What the child is to someone who is `a_pIs` to their other parent.
                 const auto  through = [&](const std::string& a_pIs) {
-                    return "the " + childWord + " your " + a_pIs + " " + pName + verb + you + still;
+                    const auto lead = "the " + childWord + " your " + a_pIs + " " + pName;
+                    if (!otherBore) {
+                        return lead + " took in with " + you + still;
+                    }
+                    if (!playerBore) {
+                        return lead + " had, whom " + you + " took in" + still;
+                    }
+                    return lead + " had with " + you + still;
                 };
 
                 // SIBLINGS FIRST: the other parent's parents' other children.
