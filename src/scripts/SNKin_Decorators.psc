@@ -256,9 +256,11 @@ String Function ChildPayload(Int aiIdx) Global
     ; rather than a boolean for the same reason as every other field here.
     ;
     ; PER PARENT SINCE 1.12.1. A child can be one parent's by birth and the
-    ; other's by adoption, so each slot carries its own kind ("birth" or
-    ; "adoptive"), and `adopted` keeps its old meaning for anyone reading it:
-    ; 1 only when no recorded parent bore or fathered them.
+    ; other's by adoption, so each slot carries its own kind - 1 by birth, 2
+    ; adoptive - and `adopted` keeps its old meaning for anyone reading it:
+    ; 1 only when no recorded parent bore or fathered them. INTS, NOT WORDS:
+    ; Papyrus folds the case of string literals, and "birth" reached the log
+    ; as "Birth" the first time it ran.
     Int adopted = 0
     If SNKin_Bridge.TakenInByAll(aiIdx)
         adopted = 1
@@ -266,8 +268,8 @@ String Function ChildPayload(Int aiIdx) Global
 
     Return "{\"known\":1,\"role\":\"child\"" + \
         ",\"adopted\":" + adopted + \
-        ",\"motherKind\":\"" + SNKin_Bridge.KindWord(SNKin_Bridge.ParentKind(aiIdx, 0)) + "\"" + \
-        ",\"fatherKind\":\"" + SNKin_Bridge.KindWord(SNKin_Bridge.ParentKind(aiIdx, 1)) + "\"" + \
+        ",\"motherKind\":" + SNKin_Bridge.ParentKind(aiIdx, 0) + \
+        ",\"fatherKind\":" + SNKin_Bridge.ParentKind(aiIdx, 1) + \
         stagePart + \
         ",\"twinCount\":" + sibN + \
         ",\"twins\":[" + sibs + "]" + \
@@ -342,24 +344,24 @@ String Function ParentPayload(Actor akActor) Global
         ; child her husband took in says "whom you bore", and he says "whom you
         ; took in". otherKind lets each of them say it of the other.
         Int kidAdopted = 0
-        String otherKind = "birth"
+        Int otherKind = SNKin_Bridge.KIND_BIRTH()
         If relation == "mother"
             If SNKin_Bridge.ParentKind(idx, 0) == SNKin_Bridge.KIND_ADOPTIVE()
                 kidAdopted = 1
             EndIf
-            otherKind = SNKin_Bridge.KindWord(SNKin_Bridge.ParentKind(idx, 1))
+            otherKind = SNKin_Bridge.ParentKind(idx, 1)
         ElseIf relation == "father"
             If SNKin_Bridge.ParentKind(idx, 1) == SNKin_Bridge.KIND_ADOPTIVE()
                 kidAdopted = 1
             EndIf
-            otherKind = SNKin_Bridge.KindWord(SNKin_Bridge.ParentKind(idx, 0))
+            otherKind = SNKin_Bridge.ParentKind(idx, 0)
         ElseIf SNKin_Bridge.IsAdopted(idx)
             kidAdopted = 1
         EndIf
         kids += "{\"name\":\"" + JsonEscape(JsonUtil.GetStringValue(f, "child." + idx + ".name", "")) + "\"" + \
             kidStage + \
             ",\"adopted\":" + kidAdopted + \
-            ",\"otherKind\":\"" + otherKind + "\"" + \
+            ",\"otherKind\":" + otherKind + \
             ",\"relation\":\"" + relation + "\"" + \
             ",\"otherParent\":\"" + JsonEscape(otherName) + "\"" + \
             ",\"gender\":\"" + JsonEscape(JsonUtil.GetStringValue(f, "child." + idx + ".gender", "")) + "\"" + \

@@ -37,7 +37,7 @@
 {#   kin.adopted     1 when no recorded parent bore this child - on the       #}
 {#                   child's payload; on a parent's list, per child, 1 when   #}
 {#                   THAT parent took them in                                 #}
-{#   kin.motherKind  "birth" or "adoptive", and kin.fatherKind (1.12.1). A     #}
+{#   kin.motherKind  1 by birth, 2 adoptive, and kin.fatherKind (1.12.1). A    #}
 {#                   child can be one parent's by birth and the other's by    #}
 {#                   adoption; k.otherKind is the same on a parent's list     #}
 {# INTS, NOT JSON BOOLEANS - a hand-written lowercase "true" does not survive #}
@@ -72,11 +72,11 @@
 {% set adopted = default(kin.adopted, 0) %}
 {# PER PARENT SINCE 1.12.1. A payload from before it has no kinds, and reads
    both from `adopted` - exactly what this block said then. #}
-{% if adopted == 1 %}{% set fk_def = "adoptive" %}{% else %}{% set fk_def = "birth" %}{% endif %}
+{% if adopted == 1 %}{% set fk_def = 2 %}{% else %}{% set fk_def = 1 %}{% endif %}
 {% set fkind = default(kin.fatherKind, fk_def) %}
 {% set mkind = default(kin.motherKind, fk_def) %}
-{% set f_took = (father != "" and fkind == "adoptive") %}
-{% set m_took = (mother_known == 1 and mkind == "adoptive") %}
+{% set f_took = (father != "" and fkind == 2) %}
+{% set m_took = (mother_known == 1 and mkind == 2) %}
 {% if first_person %}
 ## Your {% if f_took or m_took %}Family{% else %}Parents{% endif %}
 
@@ -244,8 +244,8 @@
    parent is named by how they came to the child. A list from before 1.12.1
    has no otherKind and reads as it always did. #}
 {% set k_took = default(k.adopted, 0) == 1 %}
-{% if k_took %}{% set ok_def = "adoptive" %}{% else %}{% set ok_def = "birth" %}{% endif %}
-{% set o_took = default(k.otherKind, ok_def) == "adoptive" %}
+{% if k_took %}{% set ok_def = 2 %}{% else %}{% set ok_def = 1 %}{% endif %}
+{% set o_took = default(k.otherKind, ok_def) == 2 %}
 {% set other = default(k.otherParent, "") %}
 - **{{ default(k.name, "your child") }}**{% if default(k.gender, "") != "" %}, your {{ k.gender }}{% endif %}{% if k_took %}, whom you took in as your own{% elif default(k.relation, "") == "mother" %}, whom you bore{% elif default(k.relation, "") == "father" %}, whom you fathered{% endif %}{% if other != "" %}{% if not k_took and not o_took %} with {{ other }}{% elif not k_took %}, and whom {{ other }} has taken in as their own{% elif not o_took %} — {{ other }}'s child by birth{% else %}, together with {{ other }}{% endif %}{% endif %}{% if default(k.stage, "") != "" and default(k.stageNum, 5) < 5 %} — still a {{ k.stage }}{% elif default(k.stageNum, -1) == 5 %} — grown now{% endif %}.
 {% endfor %}

@@ -166,8 +166,8 @@ Kinship can be read without depending on it at compile time.
 
 - **SkyrimNet decorators:** `get_kinship(actorUUID)` returns the speaker's or
   target's family as JSON (`known`, `role`, `name`, `father`, `mother`,
-  `children`, …), and on a child `motherKind` and `fatherKind`, each
-  `"birth"` or `"adoptive"`. Anyone related to the player's children through their other
+  `children`, …), and on a child `motherKind` and `fatherKind`, each `1` by
+  birth or `2` adoptive. Anyone related to the player's children through their other
   parent carries `kin`, a list of `name` and `is` ("granddaughter", "uncle",
   "cousin"), and with nothing else recorded their `role` is `"relative"`.
   `kinship_is_child` and `kinship_is_parent` return `"1"` or

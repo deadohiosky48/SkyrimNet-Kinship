@@ -2860,10 +2860,14 @@ Bool Function TakenInByAll(Int aiIdx) Global
 EndFunction
 
 String Function KindWord(Int aiKind) Global
+    { FOR THE LOG ONLY. Papyrus shares string literals without regard to
+      case, so a lone word like this one can come out capitalised by another
+      string elsewhere in the script - in play "birth" was logged as "Birth".
+      Nothing may compare against it; the decorators send the Int. }
     If aiKind == KIND_ADOPTIVE()
-        Return "adoptive"
+        Return "an adoptive parent"
     EndIf
-    Return "birth"
+    Return "a birth parent"
 EndFunction
 
 Bool Function SetParentKindAtStatic(Int aiIdx, Int aiIsFather, Int aiKind) Global
@@ -2886,7 +2890,7 @@ Bool Function SetParentKindAtStatic(Int aiIdx, Int aiIsFather, Int aiKind) Globa
     JsonUtil.SetIntValue(StoreFile(), "child." + aiIdx + "." + role + "Kind", aiKind)
     JsonUtil.Save(StoreFile())
     Diag(LOG_INFO(), "SetParentKind: " + JsonUtil.StringListGet(StoreFile(), "roster", aiIdx) + \
-        "'s " + role + " is their " + KindWord(aiKind) + " parent.")
+        "'s " + role + " is " + KindWord(aiKind) + ".")
     Return True
 EndFunction
 
@@ -3042,8 +3046,8 @@ Bool Function AdoptChild(Actor akWho, Int aiStage = -1, Int aiKind = 2) Global
     PlantStage(idx, stage)
 
     RefreshChildTotal()
-    Diag(LOG_INFO(), "Recorded " + nm + " as record " + idx + " (the player is their " + \
-        KindWord(aiKind) + " parent), planted at " + StageName(stage) + \
+    Diag(LOG_INFO(), "Recorded " + nm + " as record " + idx + " (the player is " + \
+        KindWord(aiKind) + "), planted at " + StageName(stage) + \
         ". Kinship records them and ages them; it does NOT move them or manage " + \
         "their home - whatever holds them already does.")
     If Notify()
