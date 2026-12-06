@@ -394,7 +394,18 @@ Function RegisterDecorators()
       rc=0 IS SUCCESS. Verified against the Romantasy mod, whose four
       decorators demonstrably resolve in live prompts and which logs
       rc=0 for every one of them on every load. A non-zero value here is the
-      thing to worry about, not a zero. }
+      thing to worry about, not a zero.
+
+      NATIVE FIRST (1.12.1). SkyrimNet 1.3.1 answers Papyrus decorators from
+      a cache and will not run Papyrus while the game is paused, which typed
+      dialogue always is: a speaker missing from that cache spoke with no
+      family at all. The DLL registers the same three names through
+      SkyrimNet's C++ API, which is called directly, and these registrations
+      are then only the fallback for a SkyrimNet without that API. }
+    If SNKin_Native.NativeDecoratorsActive()
+        Diag(LOG_INFO(), "Decorators are registered natively by the DLL; Papyrus registration skipped.")
+        Return
+    EndIf
     Int a = SkyrimNetApi.RegisterDecorator("get_kinship", "SNKin_Decorators", "GetKinship")
     Int b = SkyrimNetApi.RegisterDecorator("kinship_is_child", "SNKin_Decorators", "IsChildOfPlayer")
     Int c = SkyrimNetApi.RegisterDecorator("kinship_is_parent", "SNKin_Decorators", "IsParentOfPlayersChild")
@@ -3457,6 +3468,13 @@ Function StampChildActor(Actor akChild) Global
         Return
     EndIf
     StorageUtil.SetIntValue(akChild, "SNKin_IsPlayerChild", 0)
+EndFunction
+
+Bool Function MarkChildActorById(Int aiRefId, Int aiIdx) Global
+    { MarkChildActor for the native decorators (1.12.1), which find a child
+      during a prompt render and queue this to the game thread rather than
+      write from inside the render. }
+    Return MarkChildActor(Game.GetFormEx(aiRefId) as Actor, aiIdx)
 EndFunction
 
 Bool Function MarkChildActor(Actor akChild, Int aiIdx) Global

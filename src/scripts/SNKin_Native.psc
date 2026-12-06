@@ -68,6 +68,10 @@ String Function KinOfActor(Actor akActor) Global Native
 ; the parent's unique actor, or None when the plugins name none, or more than
 ; one, of that sex (1.12.1).
 Actor Function GameParentOf(Actor akChild, Int aiSex) Global Native
+
+; True when the DLL registered get_kinship, kinship_is_child and
+; kinship_is_parent with SkyrimNet itself (1.12.1), so Papyrus must not.
+Bool Function NativeDecoratorsActive() Global Native
 {Which of the player's children akActor is family to through the child's other
  parent (a grandmother, an uncle, a cousin), as the same fragment. "" for none.}
 

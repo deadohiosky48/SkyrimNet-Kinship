@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 namespace RE::BSScript {
     class IVirtualMachine;
 }
@@ -27,4 +29,10 @@ namespace Kinship::Kin {
     // as that parent's unique actor. Null when the plugins name none of that
     // sex, or more than one. a_child is a reference.
     RE::Actor* GameParentOf(RE::Actor* a_child, int a_sex);
+
+    // get_kinship's `,"kinCount":N,"kin":[...]` fragment, or "" for nobody:
+    // for a child by roster index, and for anyone else by actor. Thread-safe;
+    // the native decorators ask from SkyrimNet's own threads.
+    std::string ChildFragment(int a_index);
+    std::string ActorFragment(RE::Actor* a_actor);
 }

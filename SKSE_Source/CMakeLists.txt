@@ -68,6 +68,7 @@ find_package(spdlog CONFIG REQUIRED)
 set(SOURCES
     plugin.cpp
     src/Api.cpp
+    src/Decorators.cpp
     src/Natives.cpp
     src/GrowUp.cpp
     src/Kin.cpp

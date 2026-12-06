@@ -250,7 +250,7 @@ namespace Kinship::Kin {
 
         // `,"kinCount":N,"kin":[{name,is,how}]` to put inside get_kinship's
         // object, or "" for nobody.
-        RE::BSFixedString Fragment(const std::vector<Entry>* a_list) {
+        std::string Fragment(const std::vector<Entry>* a_list) {
             if (!a_list || a_list->empty()) {
                 return "";
             }
@@ -264,22 +264,30 @@ namespace Kinship::Kin {
         }
 
         RE::BSFixedString KinOfChild(RE::StaticFunctionTag*, std::int32_t a_index) {
-            const std::scoped_lock lock{ g_lock };
-            Refresh();
-            const auto it = g_byChild.find(a_index);
-            return Fragment(it == g_byChild.end() ? nullptr : &it->second);
+            return ChildFragment(a_index);
         }
 
         RE::BSFixedString KinOfActor(RE::StaticFunctionTag*, RE::Actor* a_actor) {
-            auto* base = a_actor ? a_actor->GetActorBase() : nullptr;
-            if (!base || a_actor->IsPlayerRef()) {
-                return "";
-            }
-            const std::scoped_lock lock{ g_lock };
-            Refresh();
-            const auto it = g_byNpc.find(base->GetFormID());
-            return Fragment(it == g_byNpc.end() ? nullptr : &it->second);
+            return ActorFragment(a_actor);
         }
+    }
+
+    std::string ChildFragment(int a_index) {
+        const std::scoped_lock lock{ g_lock };
+        Refresh();
+        const auto it = g_byChild.find(a_index);
+        return Fragment(it == g_byChild.end() ? nullptr : &it->second);
+    }
+
+    std::string ActorFragment(RE::Actor* a_actor) {
+        auto* base = a_actor ? a_actor->GetActorBase() : nullptr;
+        if (!base || a_actor->IsPlayerRef()) {
+            return "";
+        }
+        const std::scoped_lock lock{ g_lock };
+        Refresh();
+        const auto it = g_byNpc.find(base->GetFormID());
+        return Fragment(it == g_byNpc.end() ? nullptr : &it->second);
     }
 
     void Index() {

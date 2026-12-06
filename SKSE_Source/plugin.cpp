@@ -1,5 +1,6 @@
 #include "PCH.h"
 
+#include "src/Decorators.h"
 #include "src/GrowUp.h"
 #include "src/Kin.h"
 #include "src/KinshipPanel.h"
@@ -29,7 +30,9 @@ namespace {
         if (a_msg->type == SKSE::MessagingInterface::kDataLoaded) {
             Kinship::Panel::Register();
             Kinship::Kin::Index();
+            Kinship::Decorators::Register();
         } else if (a_msg->type == SKSE::MessagingInterface::kPostLoadGame) {
+            Kinship::Decorators::OnLoad();
             Kinship::GrowUp::RedrawAfterLoad();
         }
     }
