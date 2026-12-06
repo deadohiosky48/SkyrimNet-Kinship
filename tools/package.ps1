@@ -331,7 +331,7 @@ try {
 
     # --- 6. zip ------------------------------------------------------------
     New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-    $zip = Join-Path $OutDir "SkyrimNet Kinship-$Version.zip"
+    $zip = Join-Path $OutDir "Kinship-$Version.zip"
     if (Test-Path $zip) { Remove-Item $zip -Force }
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
 

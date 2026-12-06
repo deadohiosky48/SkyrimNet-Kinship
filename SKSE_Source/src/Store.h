@@ -47,6 +47,22 @@ namespace Kinship::Store {
         // any package this mod could apply - and marks the row, because "this
         // one is not ours to move" is otherwise invisible.
         bool adopted = false;
+        // HOW EACH PARENT IS A PARENT (1.12.1): 1 by birth, 2 adoptive. Never
+        // 0 here - a record from before 1.12.1 has no kind written, and reads
+        // as adoptive on both sides when `adopted` is set, by birth otherwise,
+        // which is what its bio always said. `adopted` keeps its mechanical
+        // meaning (the record is for a person who already existed); what the
+        // family is told comes from these.
+        int motherKind = 1;
+        int fatherKind = 1;
+        bool TakenInByAll() const {
+            const bool hasMother = motherId != 0 || !motherName.empty();
+            const bool hasFather = fatherId != 0 || !fatherName.empty();
+            if (!hasMother && !hasFather) {
+                return adopted;
+            }
+            return (!hasMother || motherKind == 2) && (!hasFather || fatherKind == 2);
+        }
         // Taken into the record by hand or in a sweep (AddChildStatic,
         // AdoptChild): `born` is then the day it was recorded, not the day
         // the child was born. Births claimed at labour carry a source instead.
@@ -84,8 +100,10 @@ namespace Kinship::Store {
     // its lists on the render thread while the API is asked on the game's.
     // False, with a_error set, when the file is missing or unreadable.
     struct Person;
+    // Forgotten (tombstoned) records are left out of a_children; pass a_hidden
+    // to collect them instead, for the panel's Restore list.
     bool Parse(const std::string& a_path, std::vector<Child>& a_children, std::vector<Person>& a_people, int& a_schema,
-               std::string& a_error);
+               std::string& a_error, std::vector<Child>* a_hidden = nullptr);
 
     // Forces a reparse. Call after a write has been dispatched to Papyrus -
     // though note dispatch is ASYNCHRONOUS, so an immediate refresh will often
@@ -108,6 +126,11 @@ namespace Kinship::Store {
     };
 
     const std::vector<Child>& Children();
+
+    // Records the player forgot. Kept apart from Children() so nothing that
+    // lists the family can show one by mistake - only the Restore list and the
+    // adoption check read this.
+    const std::vector<Child>& Forgotten();
     const std::vector<Person>& People();
 
     // Children recorded with an unresolved shortlist - the queue the panel

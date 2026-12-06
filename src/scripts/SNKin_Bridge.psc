@@ -394,7 +394,18 @@ Function RegisterDecorators()
       rc=0 IS SUCCESS. Verified against the Romantasy mod, whose four
       decorators demonstrably resolve in live prompts and which logs
       rc=0 for every one of them on every load. A non-zero value here is the
-      thing to worry about, not a zero. }
+      thing to worry about, not a zero.
+
+      NATIVE FIRST (1.12.1). SkyrimNet 1.3.1 answers Papyrus decorators from
+      a cache and will not run Papyrus while the game is paused, which typed
+      dialogue always is: a speaker missing from that cache spoke with no
+      family at all. The DLL registers the same three names through
+      SkyrimNet's C++ API, which is called directly, and these registrations
+      are then only the fallback for a SkyrimNet without that API. }
+    If SNKin_Native.NativeDecoratorsActive()
+        Diag(LOG_INFO(), "Decorators are registered natively by the DLL; Papyrus registration skipped.")
+        Return
+    EndIf
     Int a = SkyrimNetApi.RegisterDecorator("get_kinship", "SNKin_Decorators", "GetKinship")
     Int b = SkyrimNetApi.RegisterDecorator("kinship_is_child", "SNKin_Decorators", "IsChildOfPlayer")
     Int c = SkyrimNetApi.RegisterDecorator("kinship_is_parent", "SNKin_Decorators", "IsParentOfPlayersChild")
@@ -621,11 +632,25 @@ Event OnMotherDeath(Form akMother, Int aiWasPregnant, Int aiHadBaby)
     If mother == None
         Return
     EndIf
+    ; FERTILITY MODE SAYS "MOTHER" FOR EVERY WOMAN IT TRACKS, which includes
+    ; radiant bandits it picked up an hour ago. Announcing each of those in the
+    ; console read as Kinship tracking random NPCs, so only the ones this mod
+    ; actually cares about - watched, or with children on the roster - are
+    ; reported at info, and nothing is written onto anyone else.
+    Bool watched = StorageUtil.FormListFind(None, "SNKin_Watch", mother) >= 0
+    Bool hasKids = JsonUtil.IntListCount(StoreFile(), ParentPath(mother.GetFormID())) > 0
+    If !watched && !hasKids
+        Diag(LOG_DEBUG(), "Fertility Mode reports a tracked woman died: " + \
+            mother.GetDisplayName() + " - not one Kinship follows.")
+        Return
+    EndIf
     ; Stop watching, but DO NOT touch her stored children. Death does not undo
     ; parentage, and a child asking after a mother who died is exactly the kind
     ; of thing this mod exists to make possible.
-    WatchRemove(mother)
-    StorageUtil.SetIntValue(mother, "SNKin_Awaiting", 0)
+    If watched
+        WatchRemove(mother)
+        StorageUtil.SetIntValue(mother, "SNKin_Awaiting", 0)
+    EndIf
     Diag(LOG_INFO(), "Mother died: " + mother.GetDisplayName() + " - unwatched, records kept.")
 EndEvent
 
@@ -785,6 +810,7 @@ Function Sweep()
     NoteDeliveries()
     SweepAt("NoteNewChildren")
     NoteNewChildren()
+    StorageUtil.UnsetIntValue(None, "SNKin_SeedBatch")
     ; Beeing Female's children arrive as spawned actors rather than through a
     ; registration array, so they are picked up by walking its own live list.
     ; Returns immediately when Beeing Female is absent.
@@ -1254,7 +1280,10 @@ Function SeedPass()
         EndWhile
         Diag(LOG_INFO(), "Seeding disabled - existing children ignored, only future births tracked.")
     Else
-        Diag(LOG_INFO(), "First sweep: seeding existing children with the player as father.")
+        Diag(LOG_INFO(), "First sweep: seeding existing children with the player as their parent.")
+        ; RecordChild reads this to tell the seed batch from a birth. Cleared
+        ; by the sweep straight after NoteNewChildren records the batch.
+        StorageUtil.SetIntValue(None, "SNKin_SeedBatch", 1)
         Int j = 0
         While j < names.Length
             If names[j] != ""
@@ -1538,6 +1567,30 @@ Function RecordChild(String asName, String asGender, String asRace, String asFmr
                 father = fatherRef.GetDisplayName()
             EndIf
         EndIf
+    EndIf
+
+    ; A FEMALE PLAYER IS THE MOTHER OF THE CHILDREN SHE ALREADY HAD (1.12.1).
+    ;
+    ; The seed batch is every child Fertility Mode listed as the player's when
+    ; this mod first ran, and nothing about them was observed: no labour, no
+    ; mother. The ladder below then named the player as father - right for a
+    ; male player, and for a female one a claim that she fathered every child
+    ; she bore. Fertility Mode lists a child as hers when she carried it, so
+    ; she is recorded as the mother and the father is left to its own record.
+    ;
+    ; ONE EXCEPTION, read from Fertility Mode's own father field: if it names
+    ; her, she fathered the child (a futa setup), and the ladder handles it.
+    ; ONLY THE SEED BATCH. A live birth with no mother is a birth this mod
+    ; could not attribute, and it stays blank - see the header.
+    Actor pc = Game.GetPlayer()
+    If mother == None && (!shortlist || shortlist.Length == 0) && \
+            StorageUtil.GetIntValue(None, "SNKin_SeedBatch", 0) == 1 && \
+            pc.GetActorBase() != None && pc.GetActorBase().GetSex() == 1 && \
+            asFmrFather != pc.GetDisplayName()
+        mother = pc
+        motherName = pc.GetDisplayName()
+        motherId = pc.GetFormID()
+        Diag(LOG_INFO(), "Seeding " + asName + " with the player as mother.")
     EndIf
 
     ; Father fallback ladder, most trustworthy first:
@@ -2764,14 +2817,162 @@ Bool Function IsAdopted(Int aiIdx) Global
 EndFunction
 
 Bool Function AdoptChildStatic(Int aiRefId, Int aiStage) Global
-    { The DLL's entry point. aiStage of -1 means "decide from the body".
+    { The DLL's entry point before 1.12.1. aiStage of -1 means "decide from the
+      body". Kept for a DLL older than these scripts; it records the player as
+      a parent who took the child in, which is all it ever meant.
 
       SIGNED, like every other FormID crossing this boundary - Papyrus has no
       unsigned type and Game.GetFormEx takes the full range. }
-    Return AdoptChild(Game.GetFormEx(aiRefId) as Actor, aiStage)
+    Return AdoptChild(Game.GetFormEx(aiRefId) as Actor, aiStage, KIND_ADOPTIVE())
 EndFunction
 
-Bool Function AdoptChild(Actor akWho, Int aiStage = -1) Global
+Bool Function AdoptChildAsStatic(Int aiRefId, Int aiStage, Int aiKind) Global
+    { The panel's "Add as my child" (1.12.1). aiKind says how the PLAYER is
+      this child's parent: KIND_BIRTH or KIND_ADOPTIVE. }
+    Return AdoptChild(Game.GetFormEx(aiRefId) as Actor, aiStage, aiKind)
+EndFunction
+
+; ===========================================================================
+; HOW EACH PARENT IS A PARENT (1.12.1)
+;
+; child.N.motherKind / child.N.fatherKind: 1 by birth, 2 adoptive. 0 or
+; missing on every record made before 1.12.1, and read then from the record's
+; `adopted` flag - so nothing already recorded changes meaning.
+;
+; `adopted` ITSELF NO LONGER SAYS WHO BORE WHOM. It says the record was made
+; for a person who already existed - a persistent NPC claimed by hand rather
+; than a birth a fertility mod reported - and the mechanics that depend on that
+; (no baby item to take, stage inference, Hearthfire's hold, Forget handing a
+; persistent NPC back) still read it. What the BIO says comes from the kinds,
+; per parent: a female player can have borne a child who was a custom NPC all
+; along, and her husband can have taken that child in as his own.
+; ===========================================================================
+
+Int Function KIND_BIRTH() Global
+    Return 1
+EndFunction
+
+Int Function KIND_ADOPTIVE() Global
+    Return 2
+EndFunction
+
+Int Function ParentKind(Int aiIdx, Int aiIsFather) Global
+    { KIND_BIRTH or KIND_ADOPTIVE for one parent slot, whether or not anyone
+      is recorded in it. }
+    If aiIdx < 0
+        Return KIND_BIRTH()
+    EndIf
+    String field = "child." + aiIdx + ".motherKind"
+    If aiIsFather == 1
+        field = "child." + aiIdx + ".fatherKind"
+    EndIf
+    Int k = JsonUtil.GetIntValue(StoreFile(), field, 0)
+    If k == KIND_BIRTH() || k == KIND_ADOPTIVE()
+        Return k
+    EndIf
+    If IsAdopted(aiIdx)
+        Return KIND_ADOPTIVE()
+    EndIf
+    Return KIND_BIRTH()
+EndFunction
+
+Bool Function TakenInByAll(Int aiIdx) Global
+    { True when every RECORDED parent took this child in and none bore or
+      fathered them - what `adopted` meant to a bio before 1.12.1, and what the
+      decorators and the read API still publish under that name. A child with
+      no parent recorded at all reads as the record's own flag. }
+    String f = StoreFile()
+    Bool hasMother = JsonUtil.GetIntValue(f, "child." + aiIdx + ".motherId", 0) != 0 || \
+        JsonUtil.GetStringValue(f, "child." + aiIdx + ".mother", "") != ""
+    Bool hasFather = JsonUtil.GetIntValue(f, "child." + aiIdx + ".fatherId", 0) != 0 || \
+        JsonUtil.GetStringValue(f, "child." + aiIdx + ".father", "") != ""
+    If !hasMother && !hasFather
+        Return IsAdopted(aiIdx)
+    EndIf
+    If hasMother && ParentKind(aiIdx, 0) == KIND_BIRTH()
+        Return False
+    EndIf
+    If hasFather && ParentKind(aiIdx, 1) == KIND_BIRTH()
+        Return False
+    EndIf
+    Return True
+EndFunction
+
+String Function KindWord(Int aiKind) Global
+    { FOR THE LOG ONLY. Papyrus shares string literals without regard to
+      case, so a lone word like this one can come out capitalised by another
+      string elsewhere in the script - in play "birth" was logged as "Birth".
+      Nothing may compare against it; the decorators send the Int. }
+    If aiKind == KIND_ADOPTIVE()
+        Return "an adoptive parent"
+    EndIf
+    Return "a birth parent"
+EndFunction
+
+Bool Function SetParentKindAtStatic(Int aiIdx, Int aiIsFather, Int aiKind) Global
+    { Says whether one parent slot is a birth parent or an adoptive one. By
+      row, like Forget and Restore, because the roster can hold a name twice.
+      Written whether or not anyone is in the slot yet, so the answer is there
+      when the parent is. }
+    If aiIdx < 0 || aiIdx >= JsonUtil.StringListCount(StoreFile(), "roster")
+        Diag(LOG_ERROR(), "SetParentKind: no row " + aiIdx + " on the roster.")
+        Return False
+    EndIf
+    If aiKind != KIND_BIRTH() && aiKind != KIND_ADOPTIVE()
+        Diag(LOG_ERROR(), "SetParentKind: " + aiKind + " is neither birth (1) nor adoptive (2).")
+        Return False
+    EndIf
+    String role = "mother"
+    If aiIsFather == 1
+        role = "father"
+    EndIf
+    JsonUtil.SetIntValue(StoreFile(), "child." + aiIdx + "." + role + "Kind", aiKind)
+    JsonUtil.Save(StoreFile())
+    Diag(LOG_INFO(), "SetParentKind: " + JsonUtil.StringListGet(StoreFile(), "roster", aiIdx) + \
+        "'s " + role + " is " + KindWord(aiKind) + ".")
+    Return True
+EndFunction
+
+Bool Function EditParentsAtStatic(Int aiIdx, Int aiMotherId, Int aiFatherId, Int aiMotherKind, Int aiFatherKind, \
+        Int aiChangeMother, Int aiChangeFather) Global
+    { The panel's Save for both parent slots, in ONE call (1.12.1).
+
+      ONE CALL BECAUSE THE ORDER MATTERS. Moving the player from father to
+      mother means clearing the father before setting the mother - SetParent
+      refuses one person as both parents - and two separate dispatches set the
+      mother first and were refused. Here clears run first, then sets, then
+      the kinds, on one stack.
+
+      aiChangeMother / aiChangeFather are 1 when that slot was edited; its id
+      is then the new parent, or 0 to clear it. A kind of 0 leaves it alone. }
+    If aiIdx < 0 || aiIdx >= JsonUtil.StringListCount(StoreFile(), "roster")
+        Diag(LOG_ERROR(), "EditParents: no row " + aiIdx + " on the roster.")
+        Return False
+    EndIf
+    String nm = JsonUtil.StringListGet(StoreFile(), "roster", aiIdx)
+    Bool ok = True
+    If aiChangeMother == 1 && aiMotherId == 0
+        ok = ClearParentStatic(nm, 0) && ok
+    EndIf
+    If aiChangeFather == 1 && aiFatherId == 0
+        ok = ClearParentStatic(nm, 1) && ok
+    EndIf
+    If aiChangeMother == 1 && aiMotherId != 0
+        ok = SetParentByIdStatic(nm, aiMotherId, 0) && ok
+    EndIf
+    If aiChangeFather == 1 && aiFatherId != 0
+        ok = SetParentByIdStatic(nm, aiFatherId, 1) && ok
+    EndIf
+    If aiMotherKind != 0 && aiMotherKind != ParentKind(aiIdx, 0)
+        ok = SetParentKindAtStatic(aiIdx, 0, aiMotherKind) && ok
+    EndIf
+    If aiFatherKind != 0 && aiFatherKind != ParentKind(aiIdx, 1)
+        ok = SetParentKindAtStatic(aiIdx, 1, aiFatherKind) && ok
+    EndIf
+    Return ok
+EndFunction
+
+Bool Function AdoptChild(Actor akWho, Int aiStage = -1, Int aiKind = 2) Global
     { Puts an actor who already exists onto the roster as the player's child.
 
       FOR HEARTHFIRE ADOPTIONS FIRST, but nothing here is Hearthfire-specific
@@ -2849,6 +3050,17 @@ Bool Function AdoptChild(Actor akWho, Int aiStage = -1) Global
     BindChildRef(akWho, idx)
     MarkChildActor(akWho, idx)
 
+    ; HOW THE PLAYER IS THEIR PARENT, and the same for the other slot until
+    ; someone says otherwise: a child you bore is most often your partner's by
+    ; birth too, and a child you took in was most often taken in by both of
+    ; you. Either is one click to change in the panel.
+    If aiKind != KIND_BIRTH()
+        aiKind = KIND_ADOPTIVE()
+    EndIf
+    JsonUtil.SetIntValue(StoreFile(), "child." + idx + ".motherKind", aiKind)
+    JsonUtil.SetIntValue(StoreFile(), "child." + idx + ".fatherKind", aiKind)
+    JsonUtil.Save(StoreFile())
+
     ; THE PLAYER IS THE PARENT, on whichever side they are. Taken from sex
     ; rather than assumed, the same rule the rest of the store follows - a
     ; female player is a mother, not a father with a different pronoun.
@@ -2858,6 +3070,30 @@ Bool Function AdoptChild(Actor akWho, Int aiStage = -1) Global
         isFather = 0
     EndIf
     SetParentByIdStatic(nm, pc.GetFormID(), isFather)
+
+    ; THE OTHER PARENT FROM THE GAME'S OWN RECORDS (1.12.1). Mila Valentia is
+    ; Carlotta's daughter in Skyrim.esm, and was recorded with no mother. The
+    ; game's relationship records say who an NPC's parents are; the one on the
+    ; other side from the player fills the empty slot, as a BIRTH parent, since
+    ; that is what those records describe. Only a single clear answer is
+    ; taken - two candidates for the slot, or none, leave it empty.
+    ;
+    ; THE SEX IS isFather ITSELF, not its opposite: the player in the father
+    ; slot (1) leaves the mother's to fill, and a mother is sex 1. dev1 asked
+    ; for 1 - isFather - the player's own sex - and found nobody for Mila.
+    Actor gameParent = SNKin_Native.GameParentOf(akWho, isFather)
+    If gameParent != None && gameParent != pc
+        If SetParentByIdStatic(nm, gameParent.GetFormID(), 1 - isFather)
+            String slot = "motherKind"
+            If isFather == 0
+                slot = "fatherKind"
+            EndIf
+            JsonUtil.SetIntValue(StoreFile(), "child." + idx + "." + slot, KIND_BIRTH())
+            JsonUtil.Save(StoreFile())
+            Diag(LOG_INFO(), nm + "'s other parent is " + gameParent.GetDisplayName() + \
+                ", from the game's own family records.")
+        EndIf
+    EndIf
 
     Int stage = aiStage
     If stage < 0 || stage > STAGE_ADULT()
@@ -2873,9 +3109,10 @@ Bool Function AdoptChild(Actor akWho, Int aiStage = -1) Global
     PlantStage(idx, stage)
 
     RefreshChildTotal()
-    Diag(LOG_INFO(), "Adopted " + nm + " as record " + idx + ", planted at " + \
-        StageName(stage) + ". Kinship records them and ages them; it does NOT " + \
-        "move them or manage their home - their adoption quest already does.")
+    Diag(LOG_INFO(), "Recorded " + nm + " as record " + idx + " (the player is " + \
+        KindWord(aiKind) + "), planted at " + StageName(stage) + \
+        ". Kinship records them and ages them; it does NOT move them or manage " + \
+        "their home - whatever holds them already does.")
     If Notify()
         Debug.Notification("[Kinship] " + nm + " is now recorded as your child")
     EndIf
@@ -3044,6 +3281,30 @@ Bool Function RestoreChildStatic(String asChildName) Global
     If idx < 0
         Return False
     EndIf
+    Return RestoreAtIndex(idx, asChildName)
+EndFunction
+
+Bool Function RestoreChildAtStatic(Int aiIndex) Global
+    { The panel's Restore. BY ROW, for the reason Forget is: two records can
+      share a name, and a by-name restore would bring back the first of them
+      whichever row was clicked.
+
+      NOTHING CALLED A RESTORE BEFORE 1.12.1. Forget kept the actor tied to
+      its hidden record, so adopting them again was refused - with a log line
+      telling the player to restore a record no button could restore. }
+    If aiIndex < 0 || aiIndex >= JsonUtil.StringListCount(StoreFile(), "roster")
+        Diag(LOG_ERROR(), "RestoreChild: no row " + aiIndex + " on the roster.")
+        Return False
+    EndIf
+    If JsonUtil.GetIntValue(StoreFile(), "child." + aiIndex + ".hidden", 0) != 1
+        Diag(LOG_WARN(), "RestoreChild: row " + aiIndex + " was not forgotten.")
+        Return False
+    EndIf
+    Return RestoreAtIndex(aiIndex, JsonUtil.StringListGet(StoreFile(), "roster", aiIndex))
+EndFunction
+
+Bool Function RestoreAtIndex(Int idx, String asChildName) Global
+    { The restore itself. Both entry points end here. }
     JsonUtil.SetIntValue(StoreFile(), "child." + idx + ".hidden", 0)
     JsonUtil.Save(StoreFile())
     Actor kid = Game.GetFormEx(JsonUtil.GetIntValue(StoreFile(), \
@@ -3063,6 +3324,98 @@ Bool Function RestoreChildStatic(String asChildName) Global
     EndIf
     RefreshChildTotal()
     Diag(LOG_INFO(), "RestoreChild: " + asChildName + " is visible again.")
+    Return True
+EndFunction
+
+Bool Function ResetAllRecordsStatic() Global
+    { Empties this playthrough's store: the panel's Start over.
+
+      IN THE GAME, NOT BY DELETING A FILE. Since 1.11 every save carries its
+      own copy of the store and writes it back while loading, so a player who
+      deletes the JSON gets it back on the next load. Emptying the document
+      here, then saving the game, is the reset that sticks.
+
+      The DLL has already copied the file aside (.before-reset-<time>) before
+      dispatching this; that copy is the only way back.
+
+      EVERY MARK THIS MOD PUT ON AN ACTOR GOES TOO. Children lose the public
+      contract keys, parents their counts, watched mothers their pending
+      birth. Unset rather than zeroed, so each consumer gets back the default
+      it had before Kinship ever saw the actor.
+
+      KEPT: the schema numbers, so the next sweep does not run every migration
+      on an empty document. Actors already in the world stay there - Kinship
+      only stops treating them as family. }
+    Float now = Utility.GetCurrentRealTime()
+    Float held = StorageUtil.GetFloatValue(None, "SNKin_SweepLock", 0.0)
+    If held > 0.0 && held <= now && (now - held) < 30.0
+        Diag(LOG_WARN(), "Reset: a check is running. Nothing was erased - try again in a moment.")
+        Debug.Notification("Kinship is busy - try Start over again in a moment.")
+        Return False
+    EndIf
+    ; Held for the duration, so a sweep cannot write records back mid-reset.
+    StorageUtil.SetFloatValue(None, "SNKin_SweepLock", now)
+
+    String f = StoreFile()
+    Int n = JsonUtil.StringListCount(f, "roster")
+    Int i = 0
+    While i < n
+        Actor kid = Game.GetFormEx(JsonUtil.GetIntValue(f, "child." + i + ".refId", 0)) as Actor
+        If kid
+            StorageUtil.UnsetIntValue(kid, "SNKin_IsPlayerChild")
+            StorageUtil.UnsetIntValue(kid, "SNKin_Bound")
+            StorageUtil.UnsetIntValue(kid, "SNKin_ChildStage")
+            StorageUtil.UnsetIntValue(kid, "SNKin_ChildPlasticity")
+            StorageUtil.UnsetIntValue(kid, "SNKin_ChildRecordId")
+        EndIf
+        i += 1
+    EndWhile
+
+    Int np = JsonUtil.IntListCount(f, "people.ids")
+    i = 0
+    While i < np
+        Actor p = Game.GetFormEx(JsonUtil.IntListGet(f, "people.ids", i)) as Actor
+        If p
+            StorageUtil.UnsetIntValue(p, "SNKin_ChildrenByPlayer")
+        EndIf
+        i += 1
+    EndWhile
+
+    Int nw = StorageUtil.FormListCount(None, "SNKin_Watch")
+    i = 0
+    While i < nw
+        Form m = StorageUtil.FormListGet(None, "SNKin_Watch", i)
+        If m
+            StorageUtil.UnsetIntValue(m, "SNKin_Awaiting")
+            StorageUtil.UnsetFloatValue(m, "SNKin_AwaitingAt")
+            StorageUtil.UnsetFloatValue(m, "SNKin_AwaitingSince")
+            StorageUtil.UnsetFloatValue(m, "SNKin_BornAt")
+            StorageUtil.UnsetIntValue(m, "SNKin_ByPlayer")
+            StorageUtil.UnsetFloatValue(m, "SNKin_LastBaby")
+            StorageUtil.UnsetStringValue(m, "SNKin_LiveFather")
+            StorageUtil.UnsetFormValue(m, "SNKin_LiveFatherRef")
+        EndIf
+        i += 1
+    EndWhile
+    StorageUtil.FormListClear(None, "SNKin_Watch")
+    StorageUtil.FormListClear(None, "SNKin_SweepWho")
+    StorageUtil.SetIntValue(None, "SNKin_PlayerChildTotal", 0)
+
+    Int schema = JsonUtil.GetIntValue(f, "schema", 0)
+    Int peopleSchema = JsonUtil.GetIntValue(f, "peopleSchema", 0)
+    JsonUtil.ClearAll(f)
+    If schema > 0
+        JsonUtil.SetIntValue(f, "schema", schema)
+    EndIf
+    If peopleSchema > 0
+        JsonUtil.SetIntValue(f, "peopleSchema", peopleSchema)
+    EndIf
+    JsonUtil.Save(f)
+
+    StorageUtil.SetFloatValue(None, "SNKin_SweepLock", 0.0)
+    Diag(LOG_WARN(), "Reset: every record erased (" + n + " children, " + np + \
+        " people, " + nw + " watched). The copy taken before is beside the store.")
+    Debug.Notification("Kinship: every record erased. Save your game to keep the reset.")
     Return True
 EndFunction
 
@@ -3115,6 +3468,13 @@ Function StampChildActor(Actor akChild) Global
         Return
     EndIf
     StorageUtil.SetIntValue(akChild, "SNKin_IsPlayerChild", 0)
+EndFunction
+
+Bool Function MarkChildActorById(Int aiRefId, Int aiIdx) Global
+    { MarkChildActor for the native decorators (1.12.1), which find a child
+      during a prompt render and queue this to the game thread rather than
+      write from inside the render. }
+    Return MarkChildActor(Game.GetFormEx(aiRefId) as Actor, aiIdx)
 EndFunction
 
 Bool Function MarkChildActor(Actor akChild, Int aiIdx) Global

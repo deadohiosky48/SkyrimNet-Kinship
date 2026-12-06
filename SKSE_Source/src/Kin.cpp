@@ -141,12 +141,23 @@ namespace Kinship::Kin {
                 const int   pSex = SexOf(p);
                 const int   cSex = c.gender == "daughter" ? 1 : c.gender == "son" ? 0 : -1;
                 const auto  childWord = Sexed(cSex, "daughter", "son", "child");
-                const auto  verb = c.adopted ? " took in with " : " had with ";
+                // PER PARENT (1.12.1). The other parent's family is the
+                // child's family whichever way that parent came to them; only
+                // the wording of how they came changes.
+                const bool otherBore = (playerIsMother ? c.fatherKind : c.motherKind) == 1;
+                const bool playerBore = (playerIsMother ? c.motherKind : c.fatherKind) == 1;
                 const auto  stage = StageWord(c.stage);
                 const auto  still = stage.empty() ? "" : ", still " + std::string(stage[0] == 'a' || stage[0] == 'i' ? "an " : "a ") + stage;
                 // What the child is to someone who is `a_pIs` to their other parent.
                 const auto  through = [&](const std::string& a_pIs) {
-                    return "the " + childWord + " your " + a_pIs + " " + pName + verb + you + still;
+                    const auto lead = "the " + childWord + " your " + a_pIs + " " + pName;
+                    if (!otherBore) {
+                        return lead + " took in with " + you + still;
+                    }
+                    if (!playerBore) {
+                        return lead + " had, whom " + you + " took in" + still;
+                    }
+                    return lead + " had with " + you + still;
                 };
 
                 // SIBLINGS FIRST: the other parent's parents' other children.
@@ -239,7 +250,7 @@ namespace Kinship::Kin {
 
         // `,"kinCount":N,"kin":[{name,is,how}]` to put inside get_kinship's
         // object, or "" for nobody.
-        RE::BSFixedString Fragment(const std::vector<Entry>* a_list) {
+        std::string Fragment(const std::vector<Entry>* a_list) {
             if (!a_list || a_list->empty()) {
                 return "";
             }
@@ -253,22 +264,30 @@ namespace Kinship::Kin {
         }
 
         RE::BSFixedString KinOfChild(RE::StaticFunctionTag*, std::int32_t a_index) {
-            const std::scoped_lock lock{ g_lock };
-            Refresh();
-            const auto it = g_byChild.find(a_index);
-            return Fragment(it == g_byChild.end() ? nullptr : &it->second);
+            return ChildFragment(a_index);
         }
 
         RE::BSFixedString KinOfActor(RE::StaticFunctionTag*, RE::Actor* a_actor) {
-            auto* base = a_actor ? a_actor->GetActorBase() : nullptr;
-            if (!base || a_actor->IsPlayerRef()) {
-                return "";
-            }
-            const std::scoped_lock lock{ g_lock };
-            Refresh();
-            const auto it = g_byNpc.find(base->GetFormID());
-            return Fragment(it == g_byNpc.end() ? nullptr : &it->second);
+            return ActorFragment(a_actor);
         }
+    }
+
+    std::string ChildFragment(int a_index) {
+        const std::scoped_lock lock{ g_lock };
+        Refresh();
+        const auto it = g_byChild.find(a_index);
+        return Fragment(it == g_byChild.end() ? nullptr : &it->second);
+    }
+
+    std::string ActorFragment(RE::Actor* a_actor) {
+        auto* base = a_actor ? a_actor->GetActorBase() : nullptr;
+        if (!base || a_actor->IsPlayerRef()) {
+            return "";
+        }
+        const std::scoped_lock lock{ g_lock };
+        Refresh();
+        const auto it = g_byNpc.find(base->GetFormID());
+        return Fragment(it == g_byNpc.end() ? nullptr : &it->second);
     }
 
     void Index() {
@@ -289,10 +308,42 @@ namespace Kinship::Kin {
         SKSE::log::info("Kin: {} parent and child records read from the plugins", pairs);
     }
 
+    RE::Actor* GameParentOf(RE::Actor* a_child, int a_sex) {
+        auto* base = a_child ? a_child->GetActorBase() : nullptr;
+        if (!base || (a_sex != 0 && a_sex != 1)) {
+            return nullptr;
+        }
+        RE::Actor* found = nullptr;
+        for (const auto par : Of(g_parentsOf, base->GetFormID())) {
+            if (SexOf(par) != a_sex) {
+                continue;
+            }
+            auto* npc = RE::TESForm::LookupByID<RE::TESNPC>(par);
+            auto* body = npc ? npc->GetUniqueActor() : nullptr;
+            if (!body) {
+                continue;
+            }
+            // Two of one sex is a record this cannot read for certain - the
+            // same records once made Clinton Lylvieve his sister's grandfather.
+            if (found && found != body) {
+                return nullptr;
+            }
+            found = body;
+        }
+        return found;
+    }
+
+    namespace {
+        RE::Actor* GameParentOfNative(RE::StaticFunctionTag*, RE::Actor* a_child, std::int32_t a_sex) {
+            return GameParentOf(a_child, a_sex);
+        }
+    }
+
     bool RegisterFunctions(RE::BSScript::IVirtualMachine* a_vm) {
         a_vm->RegisterFunction("KinOfChild", kScript, KinOfChild, true);
         a_vm->RegisterFunction("KinOfActor", kScript, KinOfActor, true);
-        SKSE::log::info("Registered {}.KinOfChild and .KinOfActor", kScript);
+        a_vm->RegisterFunction("GameParentOf", kScript, GameParentOfNative, true);
+        SKSE::log::info("Registered {}.KinOfChild, .KinOfActor and .GameParentOf", kScript);
         return true;
     }
 }

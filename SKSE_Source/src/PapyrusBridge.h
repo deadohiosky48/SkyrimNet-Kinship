@@ -91,6 +91,19 @@ namespace Kinship::PapyrusBridge {
     // The FormID is SIGNED, like every other one crossing this boundary.
     bool AdoptChild(std::int32_t aRefFormID, std::int32_t aStage);
 
+    // AdoptChildAsStatic (1.12.1): the same, saying how the player is this
+    // child's parent - 1 by birth, 2 adoptive.
+    bool AdoptChildAs(std::int32_t aRefFormID, std::int32_t aStage, std::int32_t aKind);
+
+    // EditParentsAtStatic (1.12.1): both parent slots and their kinds in ONE
+    // dispatch, by row. One call because the order matters - a parent moved
+    // from one slot to the other must be cleared from the first before the
+    // second will take them, and two dispatches did it the wrong way round.
+    // aChange* is true for a slot that was edited (its id 0 then clears it);
+    // a kind of 0 leaves that kind alone.
+    bool EditParentsAt(std::int32_t aIndex, std::int32_t aMotherId, std::int32_t aFatherId,
+                       std::int32_t aMotherKind, std::int32_t aFatherKind, bool aChangeMother, bool aChangeFather);
+
     // Tombstones a roster row: hidden from the panel, unlinked from both
     // parents, and no longer the player's child as far as anything reads.
     //
@@ -102,6 +115,15 @@ namespace Kinship::PapyrusBridge {
     //
     // Reversible on the Papyrus side; the record and its index survive.
     bool ForgetChildAt(std::int32_t aIndex);
+
+    // Undoes ForgetChildAt for one row. Parent links are not restored - taking
+    // them away was the point of forgetting - so they are set again by hand.
+    bool RestoreChildAt(std::int32_t aIndex);
+
+    // Empties this playthrough's store and unmarks every actor it had marked.
+    // Copies the file to <store>.before-reset-<time> first; that copy is the
+    // only way back. The caller MUST have confirmed explicitly.
+    bool ResetAllRecords();
 
     // True when the Papyrus VM is up and SNKin_Bridge is loaded. The panel
     // shows itself read-only rather than offering buttons that silently do

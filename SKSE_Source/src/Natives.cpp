@@ -1,5 +1,6 @@
 #include "Natives.h"
 #include "GrowUp.h"
+#include "Decorators.h"
 #include "Kin.h"
 #include "SaveCopy.h"
 
@@ -133,6 +134,7 @@ namespace Kinship::Natives {
             Kinship::GrowUp::RegisterFunctions(a_vm);
             Kinship::SaveCopy::RegisterFunctions(a_vm);
             Kinship::Kin::RegisterFunctions(a_vm);
+            Kinship::Decorators::RegisterFunctions(a_vm);
             return true;
         });
     }
