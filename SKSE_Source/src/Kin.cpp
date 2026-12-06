@@ -300,10 +300,42 @@ namespace Kinship::Kin {
         SKSE::log::info("Kin: {} parent and child records read from the plugins", pairs);
     }
 
+    RE::Actor* GameParentOf(RE::Actor* a_child, int a_sex) {
+        auto* base = a_child ? a_child->GetActorBase() : nullptr;
+        if (!base || (a_sex != 0 && a_sex != 1)) {
+            return nullptr;
+        }
+        RE::Actor* found = nullptr;
+        for (const auto par : Of(g_parentsOf, base->GetFormID())) {
+            if (SexOf(par) != a_sex) {
+                continue;
+            }
+            auto* npc = RE::TESForm::LookupByID<RE::TESNPC>(par);
+            auto* body = npc ? npc->GetUniqueActor() : nullptr;
+            if (!body) {
+                continue;
+            }
+            // Two of one sex is a record this cannot read for certain - the
+            // same records once made Clinton Lylvieve his sister's grandfather.
+            if (found && found != body) {
+                return nullptr;
+            }
+            found = body;
+        }
+        return found;
+    }
+
+    namespace {
+        RE::Actor* GameParentOfNative(RE::StaticFunctionTag*, RE::Actor* a_child, std::int32_t a_sex) {
+            return GameParentOf(a_child, a_sex);
+        }
+    }
+
     bool RegisterFunctions(RE::BSScript::IVirtualMachine* a_vm) {
         a_vm->RegisterFunction("KinOfChild", kScript, KinOfChild, true);
         a_vm->RegisterFunction("KinOfActor", kScript, KinOfActor, true);
-        SKSE::log::info("Registered {}.KinOfChild and .KinOfActor", kScript);
+        a_vm->RegisterFunction("GameParentOf", kScript, GameParentOfNative, true);
+        SKSE::log::info("Registered {}.KinOfChild, .KinOfActor and .GameParentOf", kScript);
         return true;
     }
 }

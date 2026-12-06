@@ -1,6 +1,7 @@
 #include "KinshipPanel.h"
 
 #include "PCH.h"
+#include "Kin.h"
 #include "PapyrusBridge.h"
 #include "Store.h"
 
@@ -630,6 +631,33 @@ namespace Kinship::Panel {
             ImGui::PopID();
         }
 
+        // THE GAME'S OWN ANSWER for an empty slot (1.12.1). A child already in
+        // the world can have parents in the plugins' relationship records -
+        // Mila Valentia is Carlotta's daughter in Skyrim.esm - and a record
+        // added before 1.12.1 never asked. Shown only while the slot is empty,
+        // and only staged: Save commits it like any other choice.
+        void DrawGameParent(const char* aId, const Store::Child& aChild, int aSex,
+                            std::int32_t& aStaged, int& aKind) {
+            if (aStaged != 0 || !aChild.hasBody) {
+                return;
+            }
+            auto* kid = RE::TESForm::LookupByID<RE::Actor>(static_cast<RE::FormID>(aChild.refId));
+            auto* parent = Kin::GameParentOf(kid, aSex);
+            if (!parent || parent == RE::PlayerCharacter::GetSingleton()) {
+                return;
+            }
+            ImGui::PushID(aId);
+            const std::string label = std::string("Use ") + parent->GetDisplayFullName();
+            if (ImGui::SmallButton(label.c_str())) {
+                aStaged = static_cast<std::int32_t>(parent->GetFormID());
+                aKind = 1;
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("The game's own family records name them as this child's parent.");
+            }
+            ImGui::PopID();
+        }
+
         // One parent slot: a filterable list of everyone we know, plus Clear.
         //
         // The list is OUR roster, not FMR's. Sourcing it from FMR's tracked
@@ -806,6 +834,7 @@ namespace Kinship::Panel {
                 if (editing) {
                     DrawParentCombo("mother", 1, c.motherName.c_str(), g_editMother, g_motherHex, sizeof(g_motherHex));
                     DrawKindCombo("motherkind", g_editMotherKind);
+                    DrawGameParent("mothergame", c, 1, g_editMother, g_editMotherKind);
                 } else if (c.motherName.empty()) {
                     ImGui::TextDisabled("unknown");
                 } else {
@@ -820,6 +849,7 @@ namespace Kinship::Panel {
                 if (editing) {
                     DrawParentCombo("father", 0, c.fatherName.c_str(), g_editFather, g_fatherHex, sizeof(g_fatherHex));
                     DrawKindCombo("fatherkind", g_editFatherKind);
+                    DrawGameParent("fathergame", c, 0, g_editFather, g_editFatherKind);
                 } else if (c.fatherName.empty()) {
                     ImGui::TextDisabled("unknown");
                 } else {

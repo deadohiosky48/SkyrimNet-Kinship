@@ -84,6 +84,11 @@ Look at them, open the **F1 panel** → *Add a child who already exists*, choose
 child**. They start at **child** and age from there, and grow up like any other
 child when they reach adult.
 
+If the game itself names one of their parents (Mila Valentia is Carlotta's
+daughter), Kinship records that parent on the other side from you, as a birth
+parent. For a child added before 1.12.1, **Edit** their row and the empty
+parent slot offers **Use \<name\>** when the game knows who it is.
+
 **Birth or adoptive is set for each parent.** A child can be yours by birth and
 taken in by your spouse, or the other way round, and each bio says so: the
 child's, and each parent's. Change it from the panel with **Edit** on their row,
@@ -109,8 +114,9 @@ No fertility mod is needed for any of this.
 ## Fixing a child's parents
 
 Children who already existed when you installed Kinship are recorded with you
-as their father. Their mothers can't be recovered, because Fertility Mode never
-kept that link, so set them yourself:
+as their father, or as their mother if your character is female. Their other
+parent can't be recovered, because Fertility Mode never kept that link, so set
+them yourself:
 
 - **F1 panel:** pick the child and set their mother, father, name or stage,
   and whether each parent is a birth or an adoptive parent. Your own character

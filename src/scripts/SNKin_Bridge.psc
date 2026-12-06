@@ -799,6 +799,7 @@ Function Sweep()
     NoteDeliveries()
     SweepAt("NoteNewChildren")
     NoteNewChildren()
+    StorageUtil.UnsetIntValue(None, "SNKin_SeedBatch")
     ; Beeing Female's children arrive as spawned actors rather than through a
     ; registration array, so they are picked up by walking its own live list.
     ; Returns immediately when Beeing Female is absent.
@@ -1268,7 +1269,10 @@ Function SeedPass()
         EndWhile
         Diag(LOG_INFO(), "Seeding disabled - existing children ignored, only future births tracked.")
     Else
-        Diag(LOG_INFO(), "First sweep: seeding existing children with the player as father.")
+        Diag(LOG_INFO(), "First sweep: seeding existing children with the player as their parent.")
+        ; RecordChild reads this to tell the seed batch from a birth. Cleared
+        ; by the sweep straight after NoteNewChildren records the batch.
+        StorageUtil.SetIntValue(None, "SNKin_SeedBatch", 1)
         Int j = 0
         While j < names.Length
             If names[j] != ""
@@ -1552,6 +1556,30 @@ Function RecordChild(String asName, String asGender, String asRace, String asFmr
                 father = fatherRef.GetDisplayName()
             EndIf
         EndIf
+    EndIf
+
+    ; A FEMALE PLAYER IS THE MOTHER OF THE CHILDREN SHE ALREADY HAD (1.12.1).
+    ;
+    ; The seed batch is every child Fertility Mode listed as the player's when
+    ; this mod first ran, and nothing about them was observed: no labour, no
+    ; mother. The ladder below then named the player as father - right for a
+    ; male player, and for a female one a claim that she fathered every child
+    ; she bore. Fertility Mode lists a child as hers when she carried it, so
+    ; she is recorded as the mother and the father is left to its own record.
+    ;
+    ; ONE EXCEPTION, read from Fertility Mode's own father field: if it names
+    ; her, she fathered the child (a futa setup), and the ladder handles it.
+    ; ONLY THE SEED BATCH. A live birth with no mother is a birth this mod
+    ; could not attribute, and it stays blank - see the header.
+    Actor pc = Game.GetPlayer()
+    If mother == None && (!shortlist || shortlist.Length == 0) && \
+            StorageUtil.GetIntValue(None, "SNKin_SeedBatch", 0) == 1 && \
+            pc.GetActorBase() != None && pc.GetActorBase().GetSex() == 1 && \
+            asFmrFather != pc.GetDisplayName()
+        mother = pc
+        motherName = pc.GetDisplayName()
+        motherId = pc.GetFormID()
+        Diag(LOG_INFO(), "Seeding " + asName + " with the player as mother.")
     EndIf
 
     ; Father fallback ladder, most trustworthy first:
@@ -3031,6 +3059,26 @@ Bool Function AdoptChild(Actor akWho, Int aiStage = -1, Int aiKind = 2) Global
         isFather = 0
     EndIf
     SetParentByIdStatic(nm, pc.GetFormID(), isFather)
+
+    ; THE OTHER PARENT FROM THE GAME'S OWN RECORDS (1.12.1). Mila Valentia is
+    ; Carlotta's daughter in Skyrim.esm, and was recorded with no mother. The
+    ; game's relationship records say who an NPC's parents are; the one on the
+    ; other side from the player fills the empty slot, as a BIRTH parent, since
+    ; that is what those records describe. Only a single clear answer is
+    ; taken - two candidates for the slot, or none, leave it empty.
+    Actor gameParent = SNKin_Native.GameParentOf(akWho, 1 - isFather)
+    If gameParent != None && gameParent != pc
+        If SetParentByIdStatic(nm, gameParent.GetFormID(), 1 - isFather)
+            String slot = "motherKind"
+            If isFather == 0
+                slot = "fatherKind"
+            EndIf
+            JsonUtil.SetIntValue(StoreFile(), "child." + idx + "." + slot, KIND_BIRTH())
+            JsonUtil.Save(StoreFile())
+            Diag(LOG_INFO(), nm + "'s other parent is " + gameParent.GetDisplayName() + \
+                ", from the game's own family records.")
+        EndIf
+    EndIf
 
     Int stage = aiStage
     If stage < 0 || stage > STAGE_ADULT()
