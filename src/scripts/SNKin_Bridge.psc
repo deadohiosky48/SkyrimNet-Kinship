@@ -3066,7 +3066,11 @@ Bool Function AdoptChild(Actor akWho, Int aiStage = -1, Int aiKind = 2) Global
     ; other side from the player fills the empty slot, as a BIRTH parent, since
     ; that is what those records describe. Only a single clear answer is
     ; taken - two candidates for the slot, or none, leave it empty.
-    Actor gameParent = SNKin_Native.GameParentOf(akWho, 1 - isFather)
+    ;
+    ; THE SEX IS isFather ITSELF, not its opposite: the player in the father
+    ; slot (1) leaves the mother's to fill, and a mother is sex 1. dev1 asked
+    ; for 1 - isFather - the player's own sex - and found nobody for Mila.
+    Actor gameParent = SNKin_Native.GameParentOf(akWho, isFather)
     If gameParent != None && gameParent != pc
         If SetParentByIdStatic(nm, gameParent.GetFormID(), 1 - isFather)
             String slot = "motherKind"
