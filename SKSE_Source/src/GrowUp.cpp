@@ -779,6 +779,18 @@ namespace Kinship::GrowUp {
             return true;
         }
 
+        // A FREED SLOT KEEPS NOTHING. Its adult is gone, so the look it wore is
+        // dropped from the co-save; the next child to take the slot writes their
+        // own. The record itself is left as it is until then - nobody wears it.
+        bool ForgetGrownLook(RE::StaticFunctionTag*, RE::TESNPC* a_slot) {
+            if (!a_slot) {
+                return false;
+            }
+            std::scoped_lock lock(g_planLock);
+            g_redraw.erase(a_slot->GetFormID());
+            return g_applied.erase(a_slot->GetFormID()) > 0;
+        }
+
         constexpr std::uint32_t kSaveId = 'SNKN';
         constexpr std::uint32_t kGrownRecord = 'GROW';
         constexpr std::uint32_t kGrownVersion = 1;
@@ -901,8 +913,11 @@ namespace Kinship::GrowUp {
         a_vm->RegisterFunction("WithHairStyle", kScript, WithHairStyle);
         a_vm->RegisterFunction("ApplyGrownLook", kScript, ApplyGrownLook);
         a_vm->RegisterFunction("RefreshGrownBody", kScript, RefreshGrownBody);
-        SKSE::log::info("Registered {}.GrownRaceFor, PlanGrownLook, WithHairStyle, ApplyGrownLook, RefreshGrownBody",
-                        kScript);
+        a_vm->RegisterFunction("ForgetGrownLook", kScript, ForgetGrownLook);
+        SKSE::log::info(
+            "Registered {}.GrownRaceFor, PlanGrownLook, WithHairStyle, ApplyGrownLook, RefreshGrownBody, "
+            "ForgetGrownLook",
+            kScript);
         return true;
     }
 

@@ -1046,7 +1046,7 @@ namespace Kinship::Panel {
                             ImGui::EndTooltip();
                         }
                     }
-                    if (!c.hasBody && (c.stage < 0 || c.stage >= 2)) {
+                    if (!c.hasBody && !c.departed && (c.stage < 0 || c.stage >= 2)) {
                         ImGui::SameLine();
                         if (g_spawnConfirm == c.index) {
                             // TWO STEPS, because this puts an NPC into the world

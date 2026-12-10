@@ -827,6 +827,8 @@ Function Sweep()
     PromptPendingNames()
     SweepAt("BindSpawnedChildren")
     BindSpawnedChildren()
+    SweepAt("ReleaseDeadGrownSlots")
+    ReleaseDeadGrownSlots(False)
     ; LAST, and it has to be. It publishes what the passes above just decided,
     ; so anything running earlier would export the previous sweep's answer.
     SweepAt("RefreshKinshipExports")
@@ -4144,7 +4146,9 @@ Function DetectBfGrowUp() Global
     While i < n && !anyLost
         If JsonUtil.GetIntValue(StoreFile(), "child." + i + ".source", 0) == SRC_BFNG()
             Int rid = JsonUtil.GetIntValue(StoreFile(), "child." + i + ".refId", 0)
-            If rid != 0 && Game.GetFormEx(rid) == None
+            ; -1 is a grown child whose body was removed after they died, not
+            ; one Beeing Female has moved.
+            If rid != 0 && rid != -1 && Game.GetFormEx(rid) == None
                 anyLost = True
             EndIf
         EndIf
@@ -4159,7 +4163,7 @@ Function DetectBfGrowUp() Global
     While i < n
         If JsonUtil.GetIntValue(StoreFile(), "child." + i + ".source", 0) == SRC_BFNG()
             Int rid = JsonUtil.GetIntValue(StoreFile(), "child." + i + ".refId", 0)
-            If rid != 0 && Game.GetFormEx(rid) == None
+            If rid != 0 && rid != -1 && Game.GetFormEx(rid) == None
                 String want = JsonUtil.GetStringValue(StoreFile(), "child." + i + ".bfName", "")
                 Int wantMum = JsonUtil.GetIntValue(StoreFile(), "child." + i + ".motherId", 0)
                 Int b = 0
@@ -6201,6 +6205,10 @@ Bool Function SpawnChildBodyStatic(String asChildName) Global
     ; newborn is a carried item, not a body - so a request for one is refused
     ; rather than quietly producing a toddler-sized newborn. A stage of -1 means
     ; stages are switched off entirely, and then there is no age to object to.
+    If JsonUtil.GetIntValue(StoreFile(), "child." + idx + ".grownReleased", 0) == 1
+        Diag(LOG_WARN(), asChildName + " grew up and has died; their body is gone and is not given back.")
+        Return False
+    EndIf
     Int st = JsonUtil.GetIntValue(StoreFile(), "child." + idx + ".stage", -1)
     If st >= 0 && st < 2
         Diag(LOG_WARN(), asChildName + " is a " + StageName(st) + \
@@ -6539,13 +6547,27 @@ EndFunction
 ; for them, on one of the adult race's own character-creation faces.
 ;
 ; NO FERTILITY MOD IS INVOLVED. The adult's record is one of Kinship's own slots
-; (SNKin_GrownSlot00-47 in SNKin_Integration.esp, no FaceGen file, so the engine
+; (SNKin_GrownSlot00-255 in SNKin_Integration.esp, no FaceGen file, so the engine
 ; builds the head from the record), and the look is planned and written by the
 ; DLL. Skyrim does not save a record's appearance, so the plan is kept in the
 ; store and written again on every load (ReapplyGrownLooks).
+;
+; A SLOT IS ONE FACE, so two adults can never share one: every reference placed
+; from a record wears that record's look. The pool was 48 until 1.12.2, and a
+; slot was never given back, so 48 children growing up in one save - dead or
+; alive - filled it for good. It is 256 now (the plugin is light, so this costs
+; no load-order slot), and the slot of an adult who died is freed once their
+; body has lain unseen long enough (ReleaseDeadGrownSlots).
 
 Int Function GROWN_SLOTS() Global
-    Return 48
+    Return 256
+EndFunction
+
+Float Function GROWN_RELEASE_DAYS() Global
+    { Game days a grown child's body lies dead, unseen, before their slot is
+      freed - the game's own cell reset interval, so a body the player left is
+      gone about when the game would clear an ordinary one. }
+    Return 10.0
 EndFunction
 
 ActorBase Function GrownSlotBase(Int aiSlot) Global
@@ -6702,6 +6724,12 @@ Actor Function GrowUp(Int aiIdx, Actor akKid) Global
     EndIf
     Int slotIdx = JsonUtil.GetIntValue(f, "child." + aiIdx + ".grownSlot", -1)
     If slotIdx < 0
+        slotIdx = FreeGrownSlot()
+    EndIf
+    ; A FULL POOL WAITS FOR NOBODY. A body that has not lain the full ten days
+    ; gives up its slot now rather than leave a living child without an adult
+    ; body - provided it is not in front of the player.
+    If slotIdx < 0 && ReleaseDeadGrownSlots(True) > 0
         slotIdx = FreeGrownSlot()
     EndIf
     If slotIdx < 0
@@ -6980,6 +7008,85 @@ Function UndoGrowUp(Int aiIdx, Int aiSlot, Actor akKid) Global
     MarkChildActor(akKid, aiIdx)
     Diag(LOG_WARN(), nm + " grew up after the point this save was made, and this save still has " + \
         "their child body: the growing up is undone (slot " + aiSlot + " freed) and happens again shortly.")
+EndFunction
+
+Int Function ReleaseDeadGrownSlots(Bool abAnyAge) Global
+    { FREES THE SLOT OF A GROWN CHILD WHO DIED, so the pool refills. Returns how
+      many were freed.
+
+      The body goes with the slot, and has to: it was placed from the slot's
+      record, so it would wear the face of whoever is given the slot next. A
+      body is therefore only removed where the player cannot see it happen, and
+      only after it has lain dead for GROWN_RELEASE_DAYS - long enough to have
+      been mourned and looted. abAnyAge skips the wait, for a full pool.
+
+      The day of death is the day a sweep first finds them dead, and a child
+      found alive again (a resurrection) has it cleared. Only the adult placed
+      from the slot counts: a record whose reference is not theirs is
+      RepairRewoundGrowUps' to put right, not this. }
+    String f = StoreFile()
+    Float now = Utility.GetCurrentGameTime()
+    Int freed = 0
+    Bool dirty = False
+    Int s = 0
+    While s < GROWN_SLOTS()
+        Int owner = JsonUtil.GetIntValue(f, "grownSlot." + s, 0)
+        If owner > 0
+            String c = "child." + (owner - 1) + "."
+            Actor adult = Game.GetFormEx(JsonUtil.GetIntValue(f, c + "refId", 0)) as Actor
+            ActorBase slot = GrownSlotBase(s)
+            Float diedAt = JsonUtil.GetFloatValue(f, c + "grownDiedAt", 0.0)
+            If adult != None && slot != None && adult.GetActorBase() == slot
+                If adult.IsDead()
+                    If diedAt <= 0.0
+                        diedAt = now
+                        JsonUtil.SetFloatValue(f, c + "grownDiedAt", now)
+                        dirty = True
+                    EndIf
+                    If !adult.Is3DLoaded() && (abAnyAge || now - diedAt >= GROWN_RELEASE_DAYS())
+                        ReleaseGrownSlot(owner - 1, s, adult)
+                        freed += 1
+                    EndIf
+                ElseIf diedAt > 0.0
+                    JsonUtil.UnsetFloatValue(f, c + "grownDiedAt")
+                    dirty = True
+                EndIf
+            EndIf
+        EndIf
+        s += 1
+    EndWhile
+    If dirty
+        JsonUtil.Save(f)
+    EndIf
+    Return freed
+EndFunction
+
+Function ReleaseGrownSlot(Int aiIdx, Int aiSlot, Actor akAdult) Global
+    { Removes a dead grown child's body and gives their slot back. Their record
+      stays - they are still the player's child, and SkyrimNet keeps what it
+      remembers of them. See ReleaseDeadGrownSlots. }
+    String f = StoreFile()
+    String c = "child." + aiIdx + "."
+    Int rid = akAdult.GetFormID()
+    akAdult.Disable()
+    akAdult.Delete()
+    SNKin_Native.ForgetGrownLook(GrownSlotBase(aiSlot))
+    JsonUtil.SetIntValue(f, "grownSlot." + aiSlot, 0)
+    JsonUtil.SetIntValue(f, c + "grownSlot", -1)
+    JsonUtil.UnsetStringValue(f, c + "grownLook")
+    JsonUtil.UnsetFloatValue(f, c + "grownDiedAt")
+    JsonUtil.SetIntValue(f, c + "grownReleased", 1)
+    ; THE GAME HANDS A DELETED REFERENCE'S ID TO THE NEXT THING IT PLACES, and
+    ; whatever that was would be taken for this child. So the binding goes, and
+    ; the record points at -1: never a reference, and not the 0 that means "no
+    ; body yet", which would have a child body spawned for them.
+    If JsonUtil.GetIntValue(f, "ref." + rid + ".child", -1) == aiIdx
+        JsonUtil.UnsetIntValue(f, "ref." + rid + ".child")
+    EndIf
+    JsonUtil.SetIntValue(f, c + "refId", -1)
+    JsonUtil.Save(f)
+    Diag(LOG_INFO(), JsonUtil.GetStringValue(f, c + "name", "?") + " died and their body is gone: " + \
+        "adult slot " + aiSlot + " is free again.")
 EndFunction
 
 Function ReapplyGrownLooks() Global

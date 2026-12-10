@@ -180,7 +180,10 @@ namespace Kinship::Store {
             // A child Fertility Mode named and then did nothing with has a
             // record and no body. The panel offers those one a way to exist.
             c.refId = Get<std::int32_t>(root, "int", key + "refId", 0);
-            c.hasBody = c.refId != 0;
+            // -1 is a grown child who died and whose body was removed to free
+            // their adult slot: no body, and none to be given.
+            c.departed = Get<std::int32_t>(root, "int", key + "grownReleased", 0) == 1;
+            c.hasBody = c.refId != 0 && c.refId != -1 && !c.departed;
             // Either half makes this mod responsible: `owned` is a birth it
             // claimed at labour, and babyTaken == 1 is one whose Fertility Mode
             // clock it stopped. babyTaken == 2 is "there was nothing to take"
