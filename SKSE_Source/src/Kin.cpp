@@ -38,6 +38,7 @@ namespace Kinship::Kin {
         std::filesystem::file_time_type         g_stamp{};
         std::map<RE::FormID, std::vector<Entry>> g_byNpc;     // anyone's base -> the player's children
         std::map<int, std::vector<Entry>>       g_byChild;   // a child's roster index -> their relatives
+        std::map<RE::FormID, Relative>          g_watch;     // a relative's base -> the nearest child they are kin to
 
         bool IsParentChild(const RE::BGSAssociationType* a_type) {
             if (!a_type || !a_type->flags.all(RE::BGSAssociationType::FLAGS::kFamily)) {
@@ -110,6 +111,7 @@ namespace Kinship::Kin {
         void Rebuild(const std::vector<Store::Child>& a_children) {
             g_byNpc.clear();
             g_byChild.clear();
+            g_watch.clear();
             auto*       player = RE::PlayerCharacter::GetSingleton();
             auto*       playerBase = player ? player->GetActorBase() : nullptr;
             const auto  playerNpc = playerBase ? playerBase->GetFormID() : 0;
@@ -195,6 +197,7 @@ namespace Kinship::Kin {
                                                        Greats(up - 2) + Sexed(xs, "grandmother", "grandfather", "grandparent");
                             Add(g_byChild, c.index, { NameOf(x), Greats(up - 1) + Sexed(xs, "grandmother", "grandfather", "grandparent"),
                                                       pName + "'s " + toP + (Died(x) ? ", who has died" : "") });
+                            g_watch.try_emplace(x, Relative{ c.index, Greats(up - 1) + Sexed(xs, "grandmother", "grandfather", "grandparent") });
                         }
                     }
                     gen = std::move(next);
@@ -208,6 +211,7 @@ namespace Kinship::Kin {
                                       through(Sexed(pSex, "sister", "brother", "sibling")) });
                     Add(g_byChild, c.index, { NameOf(s), Sexed(ss, "aunt", "uncle", "aunt or uncle"),
                                               pName + "'s " + sibWord + (Died(s) ? ", who has died" : "") });
+                    g_watch.try_emplace(s, Relative{ c.index, Sexed(ss, "aunt", "uncle", "aunt or uncle") });
                     for (const auto k : Of(g_childrenOf, s)) {
                         if (k == p || k == playerNpc || seen.contains(k) || std::ranges::find(sibs, k) != sibs.end()) {
                             continue;
@@ -216,6 +220,7 @@ namespace Kinship::Kin {
                         Add(g_byChild, c.index, { NameOf(k), "cousin",
                                                   "the " + Sexed(SexOf(k), "daughter", "son", "child") + " of " + pName + "'s " +
                                                       sibWord + " " + NameOf(s) + (Died(k) ? ", who has died" : "") });
+                        g_watch.try_emplace(k, Relative{ c.index, "cousin" });
                     }
                 }
             }
@@ -229,6 +234,7 @@ namespace Kinship::Kin {
             if (ec) {
                 g_byNpc.clear();
                 g_byChild.clear();
+                g_watch.clear();
                 g_path.clear();
                 return;
             }
@@ -288,6 +294,20 @@ namespace Kinship::Kin {
         Refresh();
         const auto it = g_byNpc.find(base->GetFormID());
         return Fragment(it == g_byNpc.end() ? nullptr : &it->second);
+    }
+
+    std::map<RE::FormID, Relative> Relatives() {
+        const std::scoped_lock lock{ g_lock };
+        Refresh();
+        return g_watch;
+    }
+
+    const std::vector<RE::FormID>& GameParents(RE::FormID a_npc) {
+        return Of(g_parentsOf, a_npc);
+    }
+
+    const std::vector<RE::FormID>& GameChildren(RE::FormID a_npc) {
+        return Of(g_childrenOf, a_npc);
     }
 
     void Index() {

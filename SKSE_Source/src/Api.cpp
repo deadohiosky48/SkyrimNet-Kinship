@@ -2,6 +2,7 @@
 
 #include "PCH.h"
 
+#include "Family.h"
 #include "Store.h"
 
 #include <cstring>
@@ -77,7 +78,10 @@ namespace Kinship::Api {
                     if (c.hidden) {
                         continue;
                     }
-                    out.push_back({ { "name", c.name },
+                    out.push_back({ // 1.13: the record id, the same in
+                                    // every read and every event.
+                                    { "record", c.index + 1 },
+                                    { "name", c.name },
                                     { "child", c.gender },
                                     { "stage", c.stage },
                                     // Taken in by every recorded parent,
@@ -141,7 +145,7 @@ namespace Kinship::Api {
         }
 
         constexpr SNKinship_API_V1 kV1{ 1, ChildrenWith };
-        constexpr SNKinship_API_V2 kV2{ 2, ChildrenWith, AllChildren };
+        constexpr SNKinship_API_V2 kV2{ 2, ChildrenWith, AllChildren, Family::FamilyOf };
     }
 }
 

@@ -364,12 +364,16 @@ Write-Host "`nDLL -> Papyrus dispatch"
 $bridgeSrc = Get-Content (Join-Path $repo 'src\scripts\SNKin_Bridge.psc') -Raw
 $globals = [regex]::Matches($bridgeSrc, '(?m)^\s*(?:[A-Za-z_][\w\[\]]*\s+)?Function\s+([A-Za-z_]\w*)\s*\([^)]*\)[^\r\n]*\bGlobal\b') |
            ForEach-Object { $_.Groups[1].Value.ToLowerInvariant() }
-$dispatched = [regex]::Matches((Get-Content (Join-Path $repo 'SKSE_Source\src\PapyrusBridge.cpp') -Raw),
-                               'DispatchStaticCall\(\s*kScript\s*,\s*"([^"]+)"') |
+# Every source file, not only PapyrusBridge.cpp: the decorators and the
+# signals dispatch to SNKin_Bridge too (as kBridge). The DLL dispatches only to
+# SNKin_Bridge, so either constant name means it.
+$dispatched = Get-ChildItem (Join-Path $repo 'SKSE_Source\src') -Filter *.cpp |
+              ForEach-Object { [regex]::Matches((Get-Content $_.FullName -Raw),
+                               'DispatchStaticCall\(\s*k(?:Script|Bridge)\s*,\s*"([^"]+)"') } |
               ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
 $missing = @($dispatched | Where-Object { $globals -notcontains $_.ToLowerInvariant() })
 if ($missing.Count -gt 0) {
-    Bad ("PapyrusBridge.cpp dispatches to function(s) that are not Global in SNKin_Bridge.psc: " +
+    Bad ("The DLL dispatches to function(s) that are not Global in SNKin_Bridge.psc: " +
          ($missing -join ', '))
 } else {
     Good "all $($dispatched.Count) dispatched name(s) exist as Papyrus Globals"

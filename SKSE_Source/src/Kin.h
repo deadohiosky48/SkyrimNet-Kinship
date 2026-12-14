@@ -1,6 +1,8 @@
 #pragma once
 
+#include <map>
 #include <string>
+#include <vector>
 
 namespace RE::BSScript {
     class IVirtualMachine;
@@ -35,4 +37,20 @@ namespace Kinship::Kin {
     // the native decorators ask from SkyrimNet's own threads.
     std::string ChildFragment(int a_index);
     std::string ActorFragment(RE::Actor* a_actor);
+
+    // A relative of one of the player's children through their other parent,
+    // as the child would name them ("grandmother", "uncle", "cousin").
+    struct Relative {
+        int         childIndex = -1;  // roster index
+        std::string is;
+    };
+
+    // Everyone in the wider family, by base record, each with the nearest
+    // child they are kin to. A copy; thread-safe. For SNKin_RelativeMet.
+    std::map<RE::FormID, Relative> Relatives();
+
+    // The game's parent and child records (base ids), read once at
+    // kDataLoaded and never changed after, so safe from any thread.
+    const std::vector<RE::FormID>& GameParents(RE::FormID a_npc);
+    const std::vector<RE::FormID>& GameChildren(RE::FormID a_npc);
 }

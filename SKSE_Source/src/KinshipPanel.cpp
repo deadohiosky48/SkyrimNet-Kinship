@@ -1,6 +1,7 @@
 #include "KinshipPanel.h"
 
 #include "PCH.h"
+#include "Family.h"
 #include "Kin.h"
 #include "PapyrusBridge.h"
 #include "Store.h"
@@ -11,6 +12,7 @@
 #include <cstdlib>
 #include <iterator>
 #include <string>
+#include <thread>
 
 // ImGui is provided BY SKSEMenuFramework through its own namespace rather than
 // linked directly - the framework owns the ImGui context and the render hook.
@@ -416,6 +418,44 @@ namespace Kinship::Panel {
         // its own copy of the store and writes it back on load, so deleting
         // the JSON undoes nothing. Emptying the store here and then saving is
         // the only reset that sticks.
+        // THE READ API, ASKED AS INTELENGINE WILL (1.13 dev builds). Logs
+        // FamilyOf for whoever was in the crosshair, on this thread and on a
+        // worker thread; the two answers must match.
+        void DrawApiProbe() {
+            if (!ImGui::CollapsingHeader("Read API test (dev build)")) {
+                return;
+            }
+            RE::Actor* aimed = nullptr;
+            if (auto* pick = RE::CrosshairPickData::GetSingleton()) {
+                if (auto handle = pick->GetActiveTarget(); handle) {
+                    if (auto ref = handle.get()) {
+                        aimed = ref->As<RE::Actor>();
+                    }
+                }
+            }
+            if (!aimed) {
+                aimed = RE::PlayerCharacter::GetSingleton();
+            }
+            ImGui::Text("FamilyOf: %s", aimed ? aimed->GetDisplayFullName() : "nobody");
+            if (aimed && ImGui::Button("Log their family")) {
+                const auto id = aimed->GetFormID();
+                const auto ask = [id]() {
+                    const auto need = Family::FamilyOf(id, nullptr, 0);
+                    std::string text(need, '\0');
+                    Family::FamilyOf(id, text.data(), need);
+                    text.resize(need ? need - 1 : 0);
+                    return text;
+                };
+                const auto here = ask();
+                SKSE::log::info("FamilyOf {:08X}: {}", id, here);
+                std::thread([ask, here, id]() {
+                    const auto there = ask();
+                    SKSE::log::info("FamilyOf {:08X} from a worker thread: {}", id,
+                                    there == here ? "the same answer" : "A DIFFERENT ANSWER: " + there);
+                }).detach();
+            }
+        }
+
         void DrawReset() {
             if (!ImGui::CollapsingHeader("Start over")) {
                 return;
@@ -1246,6 +1286,7 @@ namespace Kinship::Panel {
         DrawTable();
         DrawForgotten();
         DrawReset();
+        DrawApiProbe();
 
         // A recorded mother shows as a pressed green button among her
         // alternatives; click another to switch, or "clear" to unset. Nothing

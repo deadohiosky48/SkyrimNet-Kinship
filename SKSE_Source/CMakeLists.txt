@@ -69,6 +69,8 @@ set(SOURCES
     plugin.cpp
     src/Api.cpp
     src/Decorators.cpp
+    src/Family.cpp
+    src/Signals.cpp
     src/Natives.cpp
     src/GrowUp.cpp
     src/Kin.cpp

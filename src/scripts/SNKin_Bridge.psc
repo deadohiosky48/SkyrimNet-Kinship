@@ -1745,6 +1745,10 @@ Function RecordChild(String asName, String asGender, String asRace, String asFmr
             Debug.Notification("[Kinship] " + asName + " recorded without a mother")
         EndIf
     EndIf
+    ; Not for the first sweep's catch-up: those children were born long ago.
+    If StorageUtil.GetIntValue(None, "SNKin_SeedBatch", 0) != 1
+        SignalBirth(idx)
+    EndIf
 EndFunction
 
 Form[] Function MothersMaturedRecently(Float afTolerance)
@@ -3118,6 +3122,7 @@ Bool Function AdoptChild(Actor akWho, Int aiStage = -1, Int aiKind = 2) Global
     If Notify()
         Debug.Notification("[Kinship] " + nm + " is now recorded as your child")
     EndIf
+    SignalBirth(idx)
     Return True
 EndFunction
 
@@ -3914,6 +3919,89 @@ Function CaptureUuid(Int aiIdx, Actor akWho) Global
     JsonUtil.Save(StoreFile())
 EndFunction
 
+; ---------------------------------------------------------------------------
+; KINSHIP'S MOMENTS, FOR OTHER MODS (1.13)
+;
+; Sent through the DLL as SKSE mod events in the standard shape, so another
+; DLL hears them as well as a script: sender form, a JSON object as the
+; string, 0 as the number. Names and payloads are the shared contract's
+; (docs/EVENTS.md), working until both authors agree them. Only for what
+; happens in play: a first sweep's catch-up, a backfill and a record entered
+; by hand send nothing. Without the DLL, nothing is sent.
+
+Function SignalChild(String asName, Int aiIdx, String asMore, Actor akSender) Global
+    { Sends asName for the child at roster index aiIdx: their record id and
+      reference, then asMore (",\"key\":value" pairs, or ""). }
+    If aiIdx < 0 || SKSE.GetPluginVersion("SkyrimNetKinship") < 0
+        Return
+    EndIf
+    Int rid = JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".refId", 0)
+    If rid == -1
+        rid = 0
+    EndIf
+    String json = "{\"record\":" + (aiIdx + 1) + ",\"refId\":" + SNKin_Native.UnsignedId(rid) + asMore + "}"
+    SNKin_Native.Signal(asName, json, akSender)
+EndFunction
+
+Function SignalBirth(Int aiIdx) Global
+    { SNKin_BirthRecorded: a birth, or a child taken in, recorded in play. }
+    String c = "child." + aiIdx + "."
+    String f = StoreFile()
+    Bool adopted = JsonUtil.GetIntValue(f, c + "adopted", 0) == 1
+    Int src = JsonUtil.GetIntValue(f, c + "source", 0)
+    ; The same test as the read API's bornKnown.
+    Bool bornKnown = JsonUtil.GetIntValue(f, c + "manual", 0) != 1 && \
+        (src == 1 || src == 2 || JsonUtil.GetIntValue(f, c + "owned", 0) == 1)
+    String more = ",\"mother\":" + SNKin_Native.UnsignedId(JsonUtil.GetIntValue(f, c + "motherId", 0)) + \
+        ",\"father\":" + SNKin_Native.UnsignedId(JsonUtil.GetIntValue(f, c + "fatherId", 0)) + \
+        ",\"motherKind\":\"" + KindName(JsonUtil.GetIntValue(f, c + "motherKind", 0), adopted) + "\"" + \
+        ",\"fatherKind\":\"" + KindName(JsonUtil.GetIntValue(f, c + "fatherKind", 0), adopted) + "\"" + \
+        ",\"adopted\":" + JsonBool(adopted) + ",\"bornKnown\":" + JsonBool(bornKnown)
+    SignalChild("SNKin_BirthRecorded", aiIdx, more, Game.GetFormEx(JsonUtil.GetIntValue(f, c + "refId", 0)) as Actor)
+EndFunction
+
+String Function KindName(Int aiKind, Bool abAdopted) Global
+    ; 0 is a record from before 1.12.1: adoptive when the record is.
+    If aiKind == 2 || (aiKind == 0 && abAdopted)
+        Return "adoptive"
+    EndIf
+    Return "birth"
+EndFunction
+
+String Function JsonBool(Bool abValue) Global
+    If abValue
+        Return "true"
+    EndIf
+    Return "false"
+EndFunction
+
+Function RelativeSeen(Int aiRefId, Int aiIdx, String asIs) Global
+    { SNKin_RelativeMet. The DLL calls this when a relative of one of the
+      player's children - through the child's other parent - is loaded near
+      the player; the store says whether it is the first time, ever. }
+    Actor who = Game.GetFormEx(aiRefId) as Actor
+    String f = StoreFile()
+    ; Never news while the record is being built: a first sweep would say the
+    ; whole wider family was met at once.
+    If JsonUtil.GetIntValue(f, "seeded", 0) != 1
+        Return
+    EndIf
+    If who == None || JsonUtil.GetIntValue(f, "met." + aiRefId, 0) == 1
+        Return
+    EndIf
+    JsonUtil.SetIntValue(f, "met." + aiRefId, 1)
+    JsonUtil.Save(f)
+    Diag(LOG_INFO(), "Met " + who.GetDisplayName() + ", " + \
+        JsonUtil.GetStringValue(f, "child." + aiIdx + ".name", "?") + "'s " + asIs + ".")
+    Int rid = JsonUtil.GetIntValue(f, "child." + aiIdx + ".refId", 0)
+    If rid == -1
+        rid = 0
+    EndIf
+    String json = "{\"relation\":\"" + asIs + "\",\"child\":" + (aiIdx + 1) + \
+        ",\"childRefId\":" + SNKin_Native.UnsignedId(rid) + "}"
+    SNKin_Native.Signal("SNKin_RelativeMet", json, who)
+EndFunction
+
 Function RecordSuccession(Int aiIdx, Actor akGrown) Global
     { Notes that this child now lives in a different reference, and hands the
       pair to whatever can carry the persona across.
@@ -3964,6 +4052,9 @@ Function RecordSuccession(Int aiIdx, Actor akGrown) Global
         ModEvent.PushInt(h, aiIdx + 1)
         ModEvent.Send(h)
     EndIf
+    ; THE SAME, FOR DLLS TOO (1.13). SNKin_ChildGrewUp above is a Papyrus-only
+    ; event and stays as it is for the scripts that listen to it.
+    SignalChild("SNKin_GrewUp", aiIdx, ",\"wasRefId\":" + SNKin_Native.UnsignedId(wasRef), akGrown)
 EndFunction
 
 Event OnBfLabor(Form akMother, Int aiChildCount, Form akFather0, Form akFather1, Form akFather2)
@@ -4134,6 +4225,11 @@ Function RecordBfChild(Actor akKid, Actor akMother, Actor akFather) Global
 
     Diag(LOG_INFO(), "Beeing Female child recorded: " + nm + " - mother " + \
         mumName + ", father " + dadName + ", birth group " + grp + ".")
+    ; A birth only when its labour was seen in play. A child with no labour
+    ; behind it was already in the world when this save first ran Kinship.
+    If grp != 0
+        SignalBirth(idx)
+    EndIf
 EndFunction
 
 Function DetectBfGrowUp() Global
@@ -4473,6 +4569,10 @@ Function ClaimFmrBirth(Actor akMother, String asFather, Int aiFatherId) Global
     ; safe. When any of them refuses, the sweep picks the child up later exactly
     ; as it did before.
     PromptPendingNames()
+    ; A birth taken over on install (AdoptInFlightBirths) is not news.
+    If StorageUtil.GetIntValue(None, "SNKin_QuietBirths", 0) != 1
+        SignalBirth(idx)
+    EndIf
 EndFunction
 
 Int Function OwnedBirthFor(Int aiMotherId) Global
@@ -4591,7 +4691,9 @@ Function AdoptInFlightBirths()
                 Diag(LOG_WARN(), "Adopting a birth already in progress: " + \
                     mum.GetDisplayName() + " has carried a baby for " + age + \
                     " days. This mod is taking over that childhood.")
+                StorageUtil.SetIntValue(None, "SNKin_QuietBirths", 1)
                 ClaimFmrBirth(mum, dadName, dadId)
+                StorageUtil.UnsetIntValue(None, "SNKin_QuietBirths")
             EndIf
         EndIf
         i += 1
@@ -7981,6 +8083,9 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
         If have >= 0
             Diag(LOG_INFO(), JsonUtil.GetStringValue(StoreFile(), "child." + aiIdx + ".name", "?") + \
                 " is now " + StageName(want) + " (was " + StageName(have) + ").")
+            If want > have
+                SignalChild("SNKin_StageReached", aiIdx, ",\"stage\":" + want + ",\"was\":" + have, akKid)
+            EndIf
         EndIf
     EndIf
     ; NOT INSIDE THE akKid GUARD BELOW. The actor that matters here is the

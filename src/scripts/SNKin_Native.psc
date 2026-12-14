@@ -82,3 +82,12 @@ Bool Function RefreshGrownBody(Actor akAdult) Global Native
 Bool Function ForgetGrownLook(ActorBase akSlot) Global Native
 {Drops a freed adult slot's look from the co-save, so it is not worn again on
  load. The next child given the slot writes their own.}
+
+Function Signal(String asName, String asJson, Form akSender) Global Native
+{Sends an SKSE mod event in the standard shape (1.13): asName, asJson as the
+ string, 0 as the number, akSender as the sender. Heard by scripts through
+ RegisterForModEvent and by other DLLs. Logged in SkyrimNetKinship.log.}
+
+String Function UnsignedId(Int aiId) Global Native
+{A form id as the contract writes it, unsigned: a 0xFF reference is negative
+ in Papyrus.}

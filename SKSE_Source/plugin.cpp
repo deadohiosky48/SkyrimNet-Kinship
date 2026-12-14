@@ -5,6 +5,7 @@
 #include "src/Kin.h"
 #include "src/KinshipPanel.h"
 #include "src/Natives.h"
+#include "src/Signals.h"
 #include "src/Store.h"
 
 namespace {
@@ -31,8 +32,11 @@ namespace {
             Kinship::Panel::Register();
             Kinship::Kin::Index();
             Kinship::Decorators::Register();
+        } else if (a_msg->type == SKSE::MessagingInterface::kNewGame) {
+            Kinship::Signals::OnLoad();
         } else if (a_msg->type == SKSE::MessagingInterface::kPostLoadGame) {
             Kinship::Decorators::OnLoad();
+            Kinship::Signals::OnLoad();
             Kinship::GrowUp::RedrawAfterLoad();
         }
     }
