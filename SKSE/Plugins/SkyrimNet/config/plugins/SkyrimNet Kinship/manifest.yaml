@@ -1,6 +1,6 @@
 plugin:
   name: "SkyrimNet Kinship"
-  version: "1.12.2-dev1"
+  version: "1.13.0-dev2"
   description: "Makes parentage permanent and visible to SkyrimNet — a child knows who its parents are, and a mother never forgets the child she bore. Works with Fertility Mode Reloaded, Fertility Mode v3 and Beeing Female NG, and with adopted children on their own."
   icon: "🍼"
 
@@ -99,6 +99,17 @@ schema:
       defaultValue: 60.0
       min: 0.1
       max: 365.0
+      category: "Life Stages"
+
+    - name: "Children Stop Aging At"
+      path: "kinStageMax"
+      type: "string"
+      description: "The oldest Kinship lets a child become. Adult is the usual life: they grow up and get an adult body. Adolescent or Child stops the clock there, so they never reach adult and never grow up. It holds children where they are rather than making anyone younger: a child already past the stage you pick stays at the one they have, and a child who has already grown up stays grown. It only stops the growing up Kinship does. Fertility Mode's children who come back from training as adults, and Beeing Female's own grow-up, are those mods' doing. Set it back to Adult and children carry on aging from where they were held."
+      defaultValue: "Adult"
+      options:
+        - Adult
+        - Adolescent
+        - Child
       category: "Life Stages"
 
     - name: "Stage For Existing Children"

@@ -3721,6 +3721,26 @@ Bool Function StagesEnabled() Global
     Return SkyrimNetApi.GetConfigBool(CFG(), "kinStagesEnabled", False)
 EndFunction
 
+Int Function StageCap() Global
+    ; THE OLDEST A CHILD'S CLOCK MAY TAKE THEM (1.13): a player's request for
+    ; children who never grow up. Adult is the old behaviour and the default;
+    ; Adolescent or Child stops the clock there, and with it everything that
+    ; hangs off reaching adult - the adult body, the rewritten bio, the
+    ; succession. Anything that is not exactly one of the other two reads as
+    ; Adult, so a mistyped value never freezes anyone.
+    ;
+    ; IT CAPS THE CLOCK, NOT THE EVIDENCE. A child already grown stays grown,
+    ; and a child another mod grows up - Fertility Mode's trained adults,
+    ; Beeing Female's own grow-up - is still that mod's call. See StageForChild.
+    String s = SkyrimNetApi.GetConfigString(CFG(), "kinStageMax", "Adult")
+    If s == "Child"
+        Return 3
+    ElseIf s == "Adolescent"
+        Return 4
+    EndIf
+    Return STAGE_ADULT()
+EndFunction
+
 String Function StageName(Int aiStage) Global
     If aiStage <= 0
         Return "newborn"
@@ -7582,6 +7602,29 @@ Int Function StageForChild(Int aiIdx) Global
     If lock >= 0
         Return lock
     EndIf
+    Int s = StageByClock(aiIdx)
+    ; THE CAP HOLDS A CHILD WHERE THEY ARE, IT NEVER SENDS THEM BACK. A child
+    ; already past it when it is set - an adolescent under "Child", or anyone
+    ; the record already calls adult - stays at the stage they have, because
+    ; walking them back would have their bio suddenly call them younger. Their
+    ; stored stage is what they have; a stage set by hand in the panel is
+    ; stored the same way, so it is respected too.
+    Int cap = StageCap()
+    If s > cap
+        Int have = JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".stage", -1)
+        If have > cap
+            cap = have
+        EndIf
+        If s > cap
+            Return cap
+        EndIf
+    EndIf
+    Return s
+EndFunction
+
+Int Function StageByClock(Int aiIdx) Global
+    ; The stage the clock alone gives, before StageForChild's cap.
+    ;
     ; AGING RUNS FROM stageBase AT stageFloor, NOT FROM born AT NEWBORN.
     ;
     ; born is when the record was CREATED, which for every child that predates
@@ -7745,6 +7788,22 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
     EndIf
 
     Int want = StageForChild(aiIdx)
+    ; HELD BY THE CAP: STOP THE CLOCK TOO, not just the stage. Planting them at
+    ; the stage they are held at restarts their clock there, so setting the cap
+    ; back to Adult carries them on from where they stopped instead of jumping a
+    ; child held for a year straight to adult. One store write each time a
+    ; held stage's length runs out again, not one per sweep.
+    If StageCap() < STAGE_ADULT() \
+            && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".stageLock", -1) < 0
+        Int byClock = StageByClock(aiIdx)
+        If byClock > want
+            ; TEST LOGGING (1.13): the cap holding a child.
+            Diag(LOG_INFO(), JsonUtil.GetStringValue(StoreFile(), "child." + aiIdx + ".name", "?") + \
+                " would be " + StageName(byClock) + " by the clock; held at " + StageName(want) + \
+                " (Children Stop Aging At: " + StageName(StageCap()) + ").")
+            PlantStage(aiIdx, want)
+        EndIf
+    EndIf
 
     ; NEVER CLAIM A STAGE THE VISIBLE BODY CONTRADICTS.
     ;
@@ -7871,7 +7930,11 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
     ; spawn ten adults and ten notices in a single pass.
     ; WeGrowThem LAST: it reads Fertility Mode's arrays, and the cheap tests
     ; before it settle most of the roster first.
+    ; NOT UNDER A CAP (1.13): the record calling them adult is exactly what
+    ; StageForChild holds in place, and a player who asked for children who
+    ; never grow up means these too.
     ElseIf want == STAGE_ADULT() && have == STAGE_ADULT() && akKid != None \
+            && StageCap() >= STAGE_ADULT() \
             && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".grownUp", 0) != 1 \
             && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".growPending", 0) != 1 \
             && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".growFailed", 0) != 1 \
@@ -7893,6 +7956,9 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
             ; Already an adult body - nothing to grow.
             JsonUtil.SetIntValue(StoreFile(), "child." + aiIdx + ".growPending", 0)
             JsonUtil.Save(StoreFile())
+        ElseIf StageCap() < STAGE_ADULT()
+            ; Pending from before the cap was set: kept, not cancelled, so
+            ; setting the cap back to Adult lets them grow up where they left off.
         ElseIf IsAdopted(aiIdx) && HeldElsewhere(aiIdx, akKid)
             ; Still pending: checked again next sweep, and grown the moment
             ; whatever holds them lets go.
