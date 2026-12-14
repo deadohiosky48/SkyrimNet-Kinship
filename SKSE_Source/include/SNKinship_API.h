@@ -89,7 +89,8 @@ struct SNKinship_API_V1 {
 //
 // A KINSHIP 1.10 TO 1.12 ANSWERS 2 WITHOUT FamilyOf: its struct ends after
 // AllChildren. Read FamilyOf only from Kinship 1.13 or later (SKSE's
-// GetPluginInfo("SkyrimNetKinship")->version).
+// GetPluginInfo("SkyrimNetKinship")->version, packed as REL::Version(1, 13,
+// 0).pack()). Kinship DLLs before 1.13 all report 0.1.0, which is below it.
 struct SNKinship_API_V2 {
     // 2.
     std::uint32_t version;

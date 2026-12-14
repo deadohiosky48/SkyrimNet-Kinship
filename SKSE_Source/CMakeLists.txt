@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(SkyrimNetKinship VERSION 0.1.0 LANGUAGES CXX)
+project(SkyrimNetKinship VERSION 1.13.0 LANGUAGES CXX)
 
 # ---------------------------------------------------------------------------
 # Where the built DLL is copied. Point this at a Vortex staging folder or your

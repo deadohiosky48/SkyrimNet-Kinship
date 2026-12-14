@@ -51,6 +51,14 @@ foreach ($p in $paths) {
     }
 }
 
+# The DLL's own version must be the manifest's, less any -devN. Other mods read
+# it through SKSE's GetPluginInfo to know which API Kinship has, and it said
+# 0.1.0 for every release up to 1.13.
+$mv = [regex]::Match($manifest, '(?m)^\s*version:\s*"?(\d+\.\d+\.\d+)').Groups[1].Value
+$cv = [regex]::Match((Get-Content (Join-Path $repo 'SKSE_Source\CMakeLists.txt') -Raw), 'project\(\S+\s+VERSION\s+(\d+\.\d+\.\d+)').Groups[1].Value
+if (-not $mv -or $mv -ne $cv) { Bad "DLL version $cv (CMakeLists.txt) is not the manifest's $mv" }
+else { Good "DLL version $cv matches the manifest" }
+
 # --- 2. Papyrus source traps ----------------------------------------------
 Write-Host "`nPapyrus source"
 foreach ($f in Get-ChildItem $src -Filter 'SNKin_*.psc' -File) {

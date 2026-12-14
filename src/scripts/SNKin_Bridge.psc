@@ -4054,6 +4054,7 @@ Function RecordSuccession(Int aiIdx, Actor akGrown) Global
     EndIf
     ; THE SAME, FOR DLLS TOO (1.13). SNKin_ChildGrewUp above is a Papyrus-only
     ; event and stays as it is for the scripts that listen to it.
+    JsonUtil.SetIntValue(StoreFile(), "child." + aiIdx + ".grewUpSent", 1)
     SignalChild("SNKin_GrewUp", aiIdx, ",\"wasRefId\":" + SNKin_Native.UnsignedId(wasRef), akGrown)
 EndFunction
 
@@ -8085,6 +8086,18 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
                 " is now " + StageName(want) + " (was " + StageName(have) + ").")
             If want > have
                 SignalChild("SNKin_StageReached", aiIdx, ",\"stage\":" + want + ",\"was\":" + have, akKid)
+                ; GROWN UP WITHOUT A NEW BODY. Another mod grew this child in
+                ; place, or the body was already an adult's, so RecordSuccession
+                ; never ran. A listener still needs to hear it, once; the body
+                ; did not change, so wasRefId is the same reference.
+                If want == STAGE_ADULT() && JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".grewUpSent", 0) != 1
+                    JsonUtil.SetIntValue(StoreFile(), "child." + aiIdx + ".grewUpSent", 1)
+                    Int rid = JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".refId", 0)
+                    If rid == -1
+                        rid = 0
+                    EndIf
+                    SignalChild("SNKin_GrewUp", aiIdx, ",\"wasRefId\":" + SNKin_Native.UnsignedId(rid), akKid)
+                EndIf
             EndIf
         EndIf
     EndIf
