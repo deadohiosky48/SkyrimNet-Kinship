@@ -74,6 +74,7 @@ set(SOURCES
     src/Natives.cpp
     src/FmStorage.cpp
     src/Ui.cpp
+    src/UiMain.cpp
     src/GrowUp.cpp
     src/Kin.cpp
     src/SaveCopy.cpp

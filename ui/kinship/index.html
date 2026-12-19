@@ -11,6 +11,48 @@
 <!-- Everything here is local: Magelight serves the page from
      Data/Magelight/snkinship/ with no network. No CDN; the fonts are in fonts/. -->
 
+<!-- THE KINSHIP WINDOW. Built by main.js from the snapshot the DLL sends. -->
+<div class="scrim" id="main" hidden>
+  <div class="window" id="main-window" role="dialog" aria-label="Kinship">
+    <header class="window-head">
+      <div class="brand">
+        <img class="brand-emblem" src="img/emblem.png" alt="">
+        <img class="brand-word" src="img/wordmark.png" alt="Kinship">
+        <span class="brand-tag">Your family</span>
+      </div>
+      <nav class="tabs" id="tabs">
+        <button type="button" class="tab on" data-tab="children">Children</button>
+        <button type="button" class="tab" data-tab="attention">Needs attention<span class="badge" id="attention-count" hidden></span></button>
+        <button type="button" class="tab" data-tab="records">Records</button>
+      </nav>
+      <span class="spacer"></span>
+      <input class="input search" id="search" type="search" placeholder="Find someone&hellip;" spellcheck="false" autocomplete="off">
+      <button type="button" class="icon-btn" id="settings-btn" title="Settings" aria-expanded="false">&#9881;</button>
+      <button type="button" class="icon-btn" id="close-btn" title="Close (Esc)">&times;</button>
+    </header>
+    <div class="settings" id="settings" hidden>
+      <h3 class="h">Settings</h3>
+      <div class="eyebrow">Theme</div>
+      <div class="swatches" id="swatches"></div>
+    </div>
+    <div class="target" id="target" hidden></div>
+    <div class="notice" id="notice" hidden></div>
+    <div class="window-body" id="pane-children">
+      <div class="list" id="list"></div>
+      <div class="detail" id="detail"></div>
+    </div>
+    <div class="window-body pane-scroll" id="pane-attention" hidden></div>
+    <div class="window-body pane-scroll" id="pane-records" hidden></div>
+    <footer class="window-foot">
+      <kbd>Esc</kbd> close <kbd>&uarr;</kbd><kbd>&darr;</kbd> choose
+      <span class="spacer"></span>
+      <span id="status"></span>
+      <span id="version"></span>
+    </footer>
+  </div>
+  <div class="popover" id="popover" hidden></div>
+</div>
+
 <!-- THE NAMING BOX. A child Kinship has just recorded needs a name. -->
 <div class="scrim" id="name-box" hidden>
   <form class="dialog" id="name-form" autocomplete="off">
@@ -38,9 +80,10 @@
 </div>
 
 <script src="app.js"></script>
+<script src="main.js"></script>
 <!-- In a browser only: mock/host.js stands in for the game. Never shipped. -->
 <script>
-  if (!window.snkinNamed) {
+  if (!window.snkinNamed && !window.snkinAction) {
     var s = document.createElement('script');
     s.src = 'mock/host.js';
     document.body.appendChild(s);

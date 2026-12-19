@@ -62,6 +62,26 @@ namespace Kinship::PapyrusBridge {
         return vm->DispatchStaticCall(kScript, "SetParentByIdStatic", args, callback);
     }
 
+    bool RepairRecords() {
+        auto* vm = VM();
+        if (!vm) {
+            return false;
+        }
+        auto callback = RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor>(new NullCallback());
+        auto args = RE::MakeFunctionArguments();
+        return vm->DispatchStaticCall(kScript, "RepairRecordsStatic", args, callback);
+    }
+
+    bool ChooseTheme(const std::string& aTheme) {
+        auto* vm = VM();
+        if (!vm || aTheme.empty()) {
+            return false;
+        }
+        auto callback = RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor>(new NullCallback());
+        auto args = RE::MakeFunctionArguments(std::string(aTheme));
+        return vm->DispatchStaticCall(kScript, "ThemeChosenStatic", args, callback);
+    }
+
     bool ForgetFutureChildren() {
         auto* vm = VM();
         if (!vm) {

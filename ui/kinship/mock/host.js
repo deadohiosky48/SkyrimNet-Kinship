@@ -1,28 +1,116 @@
 /* mock/host.js - stands in for the game when the page is opened in a browser.
-   Never shipped: tools/package.ps1 stages the page without mock/. */
+   Never shipped: tools/package.ps1 stages the page without mock/.
+
+   A strip along the top opens the window or the naming box, switches the
+   theme, and shows the last request the page sent. Actions change the mock
+   data the way Papyrus would, so the page's refresh path is exercised too. */
 (function () {
   'use strict';
-  window.snkinNamed = function (text) {
-    console.log('snkinNamed', text);
-    var strip = document.getElementById('mock-strip');
-    strip.textContent = 'MOCK HOST - answered: ' + text;
+
+  var now = 412.5;
+  var people = [
+    { id: 0x14, name: 'You', sex: 0 },
+    { id: -31307758, name: 'Edippa', sex: 1 },
+    { id: 0x1A694, name: 'Ysolda', sex: 1 },
+    { id: 0x13BAE, name: 'Carlotta Valentia', sex: 1 },
+    { id: 0x1A6A0, name: 'Camilla Valerius', sex: 1 },
+    { id: 0x13BBF, name: 'Mikael', sex: 0 },
+    { id: 0x1A67C, name: 'Haruk', sex: -1 }
+  ];
+  function P(id, kind) {
+    var p = people.filter(function (x) { return x.id === id; })[0];
+    return { id: id, name: p ? p.name : '', kind: kind || 1 };
+  }
+  var children = [
+    { i: 0, name: 'Edda', gender: 'daughter', mother: P(-31307758), father: P(0x14), born: 405.2, stage: 3, hasBody: true, departed: false, owned: true, needsName: false, takenIn: false, manual: false, source: 1, home: 'Breezehome', refId: -31307700, candidates: [], needsMother: false, future: false },
+    { i: 1, name: 'Torvar', gender: 'son', mother: P(0x1A694), father: P(0x14), born: 393.1, stage: 4, hasBody: true, departed: false, owned: true, needsName: false, takenIn: false, manual: false, source: 1, home: '', refId: -31307701, candidates: [], needsMother: false, future: false },
+    { i: 2, name: '(unnamed 2)', gender: 'daughter', mother: P(-31307758), father: P(0x14), born: 411.4, stage: 0, hasBody: false, departed: false, owned: true, needsName: true, takenIn: false, manual: false, source: 1, home: '', refId: 0, candidates: [], needsMother: false, future: false },
+    { i: 3, name: 'Lucia', gender: 'daughter', mother: P(0), father: P(0x14, 2), born: 300, stage: 3, hasBody: true, departed: false, owned: false, needsName: false, takenIn: true, manual: true, source: 3, home: 'Honeyside', refId: 0x199E3, candidates: [], needsMother: false, future: false, gameMother: null },
+    { i: 4, name: 'Alvar', gender: 'son', mother: P(0x1A694), father: P(0x14), born: 330, stage: 5, hasBody: true, departed: false, owned: true, needsName: false, takenIn: false, manual: false, source: 1, home: 'Whiterun', refId: -31307702, candidates: [], needsMother: false, future: false },
+    { i: 5, name: 'Runa', gender: 'daughter', mother: P(0), father: P(0x13BBF), born: 409, stage: 2, hasBody: false, departed: false, owned: false, needsName: false, takenIn: false, manual: false, source: 1, home: '', refId: 0, candidates: [{ id: 0x13BAE, name: 'Carlotta Valentia' }, { id: 0x1A6A0, name: 'Camilla Valerius' }], needsMother: true, future: false },
+    { i: 6, name: 'Mila', gender: 'daughter', mother: P(0), father: P(0), born: 380, stage: 3, hasBody: true, departed: false, owned: false, needsName: false, takenIn: true, manual: true, source: 3, home: 'Whiterun', refId: 0x1A68E, candidates: [], needsMother: false, future: false, gameMother: { id: 0x13BAE, name: 'Carlotta Valentia' } }
+  ];
+  var forgotten = [{ i: 7, name: 'Sorli', refId: 0 }];
+  var target = { id: 0x1A694, name: 'Ysolda', isChild: false, sex: 1, kind: 'person', children: [1, 4] };
+
+  function snapshot(open) {
+    return JSON.stringify({ type: 'snapshot', open: !!open, version: '1.13.0', loaded: true, error: '', writable: true,
+      now: now, children: children, forgotten: forgotten, people: people, target: target,
+      theme: document.documentElement.getAttribute('data-theme') || 'hearth' });
+  }
+
+  var changed = false;
+  function byIndex(i) { return children.filter(function (c) { return c.i === i; })[0]; }
+  function person(id) { return people.filter(function (p) { return p.id === id; })[0]; }
+
+  window.snkinRefresh = function () {
+    if (changed) { changed = false; window.snkinReceive(snapshot(false)); }
   };
+  window.snkinClose = function () { log('snkinClose'); };
+  window.snkinAction = function (text) {
+    log('snkinAction ' + text);
+    var r = JSON.parse(text);
+    var c = byIndex(r.i);
+    // Papyrus answers a moment later, as it does in the game.
+    setTimeout(function () {
+      if (r.do === 'edit' && c) {
+        if (r.name) { c.name = r.name; c.needsName = false; }
+        if ('motherId' in r) { c.mother = P(r.motherId, r.motherKind); }
+        if ('fatherId' in r) { c.father = P(r.fatherId, r.fatherKind); }
+        if (r.motherKind) { c.mother.kind = r.motherKind; }
+        if (r.fatherKind) { c.father.kind = r.fatherKind; }
+        if (typeof r.stage === 'number') { c.stage = r.stage; }
+      } else if (r.do === 'resolve' && c) {
+        c.mother = P(r.id); c.candidates = []; c.needsMother = false;
+      } else if (r.do === 'forget' && c) {
+        children = children.filter(function (x) { return x !== c; });
+        forgotten.push({ i: c.i, name: c.name, refId: c.refId });
+      } else if (r.do === 'restore') {
+        var f = forgotten.filter(function (x) { return x.i === r.i; })[0];
+        forgotten = forgotten.filter(function (x) { return x !== f; });
+        if (f) { children.push({ i: f.i, name: f.name, gender: 'son', mother: P(0), father: P(0), born: now, stage: 3, hasBody: true, departed: false, owned: false, needsName: false, takenIn: false, manual: true, source: 0, home: '', refId: 0, candidates: [], needsMother: false, future: false }); }
+      } else if (r.do === 'giveBody' && c) {
+        c.hasBody = true;
+      } else if (r.do === 'theme') {
+        // the DLL echoes the theme back
+        window.snkinReceive(JSON.stringify({ type: 'theme', theme: r.theme }));
+        return;
+      }
+      changed = true;
+    }, 400);
+  };
+  window.snkinNamed = function (text) { log('snkinNamed ' + text); };
+
   var strip = document.createElement('div');
-  strip.id = 'mock-strip';
-  strip.style.cssText = 'position:fixed;top:0;left:0;right:0;padding:4px 8px;background:#7a1f1f;color:#fff;font:12px sans-serif;z-index:9';
-  strip.textContent = 'MOCK HOST';
+  strip.style.cssText = 'position:fixed;top:0;left:0;right:0;padding:3px 8px;background:#7a1f1f;color:#fff;color-scheme:light;font:12px sans-serif;z-index:99;display:flex;gap:8px;align-items:center';
+  strip.innerHTML = '<b>MOCK HOST</b><button id="m-win">Window</button><button id="m-name">Naming box</button>' +
+    '<select id="m-target"><option value="person">sights: Ysolda</option><option value="child">sights: Edda</option><option value="stranger">sights: a stranger child</option><option value="none">sights: nobody</option></select>' +
+    '<select id="m-theme"></select><span id="m-log" style="opacity:.85;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"></span>';
   document.body.appendChild(strip);
-  // Theme picker, as the game would send it in any message.
-  var pick = document.createElement('select');
-  pick.style.cssText = 'position:fixed;top:2px;right:8px;z-index:10;font:12px sans-serif';
+  function log(t) { document.getElementById('m-log').textContent = t; console.log(t); }
+
   ['hearth', 'ember', 'dusk', 'frost', 'grove', 'vellum'].forEach(function (t) {
-    var o = document.createElement('option'); o.textContent = t; pick.appendChild(o);
+    var o = document.createElement('option'); o.textContent = t; document.getElementById('m-theme').appendChild(o);
   });
-  pick.addEventListener('change', function () { window.snkinReceive(JSON.stringify({ type: 'theme', theme: pick.value })); });
-  document.body.appendChild(pick);
-  window.snkinReceive(JSON.stringify({
-    type: 'name', theme: 'hearth', index: 3, word: 'daughter', mother: 'Edippa',
-    featured: 6,
-    names: ['Ingrid','Sigrid','Astrid','Freydis','Helga','Thora','Svana','Jorunn','Gerdur','Brenna','Aela','Hulda','Idgrod','Lydia','Mjoll','Olfina','Ysolda','Camilla','Adrianne','Carlotta','Elisif','Faida','Gemma','Jenassa','Lisette','Muiri','Nilsine','Saffir','Taarie','Ahlam','Kharjo','Shahvee','Brelyna','Faendal','Niruin','Ghorza','Lob','Mauhulakh','Sissel','Ri\'saad']
-  }));
+  document.getElementById('m-theme').addEventListener('change', function () {
+    window.snkinReceive(JSON.stringify({ type: 'theme', theme: this.value }));
+  });
+  document.getElementById('m-target').addEventListener('change', function () {
+    target = {
+      person: { id: 0x1A694, name: 'Ysolda', isChild: false, sex: 1, kind: 'person', children: [1, 4] },
+      child: { id: -31307700, name: 'Edda', isChild: true, sex: 1, kind: 'child', index: 0 },
+      stranger: { id: 0x1A6B1, name: 'Sofie', isChild: true, sex: 1, kind: 'stranger' },
+      none: null
+    }[this.value];
+    window.snkinReceive(snapshot(true));
+  });
+  document.getElementById('m-win').addEventListener('click', function () { window.snkinReceive(snapshot(true)); });
+  document.getElementById('m-name').addEventListener('click', function () {
+    window.snkinReceive(JSON.stringify({
+      type: 'name', index: 2, word: 'daughter', mother: 'Edippa', featured: 6,
+      names: ['Ingrid', 'Sigrid', 'Astrid', 'Freydis', 'Helga', 'Thora', 'Svana', 'Jorunn', 'Gerdur', 'Brenna', 'Aela', 'Hulda', 'Idgrod', 'Lydia', 'Mjoll', 'Olfina', 'Ysolda', 'Camilla', 'Adrianne', 'Carlotta', 'Elisif', 'Faida', 'Gemma', 'Jenassa', 'Lisette', 'Muiri', 'Nilsine', 'Saffir', 'Taarie', 'Ahlam', 'Kharjo', 'Shahvee', 'Brelyna', 'Ghorza', 'Lob', 'Mauhulakh', 'Sissel']
+    }));
+  });
+
+  window.snkinReceive(snapshot(true));
 }());

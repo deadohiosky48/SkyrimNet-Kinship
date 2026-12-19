@@ -2,6 +2,9 @@
 
 #include "PCH.h"
 
+#include "PapyrusBridge.h"
+#include "UiMain.h"
+
 #include "MagelightUI/MagelightUI_API.h"
 
 #include <nlohmann/json.hpp>
@@ -43,6 +46,9 @@ namespace Kinship::Ui {
         // The colour scheme from kinTheme, lower case. Papyrus sets it before
         // anything opens the page, and every message carries it. Game thread.
         std::string g_theme = "hearth";
+
+        // The Kinship window is open. Game thread.
+        bool g_mainOpen = false;
 
         class NullCallback : public RE::BSScript::IStackCallbackFunctor {
         public:
@@ -109,11 +115,74 @@ namespace Kinship::Ui {
                 return;  // a stale answer, for a question no longer on screen
             }
             g_asking = -1;
-            Hide();
+            if (!g_mainOpen) {
+                Hide();
+            }
             if (msg.value("skip", false)) {
                 ChildNamed(index, "", 2);
             } else {
                 ChildNamed(index, msg.value("name", std::string{}), 1);
+            }
+        }
+
+        // --- the Kinship window ------------------------------------------------
+
+        void SendSnapshot() {
+            Send(UiMain::Snapshot());
+        }
+
+        void CloseMain() {
+            g_mainOpen = false;
+            UiMain::ClearTarget();
+        }
+
+        // window.snkinRefresh('{}') every second or so while the window is
+        // open, '{"force":true}' to reread regardless. A snapshot comes back
+        // only when the store has changed: Papyrus writes asynchronously, so a
+        // button's effect lands a moment after the click.
+        void OnRefresh(const std::string& a_text) {
+            if (!g_mainOpen) {
+                return;
+            }
+            const auto msg = nlohmann::json::parse(a_text, nullptr, false);
+            const bool force = msg.is_object() && msg.value("force", false);
+            if (UiMain::Refresh(force) || force) {
+                SendSnapshot();
+            }
+        }
+
+        // window.snkinAction('{"do":"edit","i":3,...}'): one button. See app.js.
+        void OnAction(const std::string& a_text) {
+            const auto msg = nlohmann::json::parse(a_text, nullptr, false);
+            if (msg.is_discarded() || !msg.is_object()) {
+                SKSE::log::warn("Kinship window: unreadable request from the page");
+                return;
+            }
+            if (msg.value("do", std::string{}) == "theme") {
+                auto theme = msg.value("theme", std::string{});
+                std::ranges::transform(theme, theme.begin(),
+                                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (theme.empty()) {
+                    return;
+                }
+                g_theme = theme;
+                Send({ { "type", "theme" } });
+                // kinTheme's options are capitalised: Hearth, not hearth.
+                theme[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(theme[0])));
+                PapyrusBridge::ChooseTheme(theme);
+                return;
+            }
+            UiMain::Run(msg);
+        }
+
+        // window.snkinClose('{}'): the window's own close button.
+        void OnClose(const std::string&) {
+            if (!g_mainOpen) {
+                return;
+            }
+            CloseMain();
+            if (g_asking < 0) {
+                Hide();
             }
         }
 
@@ -147,6 +216,7 @@ namespace Kinship::Ui {
             case API::Event::UIModeExited:
                 if (a_event->view == g_view && g_view) {
                     g_api->ShowView(g_view, false);
+                    CloseMain();
                     // Escape, a load or a fault closed it without an answer:
                     // not a decline. The child keeps waiting for a name.
                     if (g_asking >= 0) {
@@ -229,6 +299,9 @@ namespace Kinship::Ui {
             }
             g_view = id;
             Listen("snkinNamed", OnNamed);
+            Listen("snkinRefresh", OnRefresh);
+            Listen("snkinAction", OnAction);
+            Listen("snkinClose", OnClose);
             return true;
         }
 
@@ -239,6 +312,8 @@ namespace Kinship::Ui {
             std::erase(a_names, std::string{});
             return AskChildName(a_index, a_word.c_str(), a_mother.c_str(), a_names, a_featured);
         }
+
+        bool OpenKinshipUINative(RE::StaticFunctionTag*) { return OpenKinship(); }
 
         void SetUiThemeNative(RE::StaticFunctionTag*, RE::BSFixedString a_theme) {
             std::string theme = a_theme.c_str();
@@ -321,9 +396,44 @@ namespace Kinship::Ui {
         return true;
     }
 
+    bool OpenKinship() {
+        if (g_mainOpen) {
+            return true;  // every quest instance answers the key; one window
+        }
+        if (!EnsureView() || !g_domReady) {
+            return false;
+        }
+        // NEVER STEAL FOCUS: another mod's page holding UI mode means not now.
+        if (g_api->GetUIModeOwner() != 0 && !HasFocus()) {
+            return false;
+        }
+        UiMain::CaptureTarget();
+        UiMain::Refresh(true);
+        auto snapshot = UiMain::Snapshot();
+        snapshot["open"] = true;
+        if (!Send(snapshot)) {
+            UiMain::ClearTarget();
+            return false;
+        }
+        g_mainOpen = true;
+        g_api->ShowView(g_view, true);
+        if (!HasFocus()) {
+            if (const auto r = g_api->RequestUIMode(g_view, API::kUIModeFlagPause); r != API::Result::Ok) {
+                SKSE::log::warn("Magelight UI would not give the Kinship window input (result {}): {}",
+                                static_cast<int>(r), g_api->GetLastErrorMessage(g_mod));
+                g_api->ShowView(g_view, false);
+                CloseMain();
+                return false;
+            }
+        }
+        SKSE::log::info("Kinship window open");
+        return true;
+    }
+
     void RegisterFunctions(RE::BSScript::IVirtualMachine* a_vm) {
         a_vm->RegisterFunction("AskChildNameUI", "SNKin_Native", AskChildNameNative);
         a_vm->RegisterFunction("SetUiTheme", "SNKin_Native", SetUiThemeNative);
-        SKSE::log::info("Registered SNKin_Native.AskChildNameUI, SetUiTheme");
+        a_vm->RegisterFunction("OpenKinshipUI", "SNKin_Native", OpenKinshipUINative);
+        SKSE::log::info("Registered SNKin_Native.AskChildNameUI, SetUiTheme, OpenKinshipUI");
     }
 }

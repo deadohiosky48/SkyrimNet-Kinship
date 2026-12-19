@@ -26,5 +26,9 @@ namespace Kinship::Ui {
     bool AskChildName(std::int32_t a_index, const std::string& a_word, const std::string& a_mother,
                       const std::vector<std::string>& a_names, std::int32_t a_featured);
 
+    // Opens the Kinship window, with whoever is under the crosshair. False when
+    // it cannot be shown. True and nothing more when it is already open.
+    bool OpenKinship();
+
     void RegisterFunctions(RE::BSScript::IVirtualMachine* a_vm);
 }

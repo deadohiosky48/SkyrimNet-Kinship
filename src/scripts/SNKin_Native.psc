@@ -111,3 +111,8 @@ Bool Function AskChildNameUI(Int aiIndex, String asWord, String asMother, String
 ; The colour scheme for Kinship's page, from kinTheme: Hearth, Ember, Dusk,
 ; Frost, Grove or Vellum, any case. Called before anything opens the page.
 Function SetUiTheme(String asTheme) Global Native
+
+; THE KINSHIP WINDOW (1.13): opens it on Kinship's Magelight page, with whoever
+; is under the crosshair. False when it cannot be shown, and the caller falls
+; back to the hotkey menu. Pressed while it is open, it does nothing.
+Bool Function OpenKinshipUI() Global Native

@@ -12,6 +12,9 @@
          family, the parents' races first: the first `featured` of them. The
          box suggests a few of those and lets the player browse all of them.
 
+     {"type":"snapshot", ...}
+         The Kinship window's data; main.js documents it and draws it.
+
      Any message may carry "theme":"hearth" (or ember, dusk, frost, grove,
      vellum): the colour scheme from Kinship's kinTheme setting. theme.css
      keys off <html data-theme>. Unknown names fall back to hearth.
@@ -189,6 +192,9 @@
     }
     if (msg && msg.theme) {
       applyTheme(msg.theme);
+    }
+    if (msg && msg.type === 'snapshot' && window.snkinMain) {
+      window.snkinMain.receive(msg);
     }
     if (msg && msg.type === 'name') {
       openName(msg);

@@ -128,5 +128,12 @@ namespace Kinship::PapyrusBridge {
     // True when the Papyrus VM is up and SNKin_Bridge is loaded. The panel
     // shows itself read-only rather than offering buttons that silently do
     // nothing.
+    // Folds roster entries a load order change split into duplicates, and says
+    // how many in a notification (SNKin_Bridge.RepairRecordsStatic, 1.13).
+    bool RepairRecords();
+
+    // The theme picked in the Kinship window, saved to kinTheme (1.13).
+    bool ChooseTheme(const std::string& aTheme);
+
     bool IsAvailable();
 }

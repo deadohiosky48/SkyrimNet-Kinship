@@ -120,7 +120,50 @@ EndFunction
 String Function UiTheme() Global
     { Colour scheme for Kinship's Magelight page (1.13): Hearth, Ember, Dusk,
       Frost, Grove or Vellum. Colours only; fonts and layout never change. }
+    String chosen = StorageUtil.GetStringValue(None, "SNKin_Theme", "")
+    If chosen != ""
+        Return chosen
+    EndIf
     Return SkyrimNetApi.GetConfigString(CFG(), "kinTheme", "Hearth")
+EndFunction
+
+Function ThemeChosenStatic(String asTheme) Global
+    { The theme picked in the Kinship window's settings, saved to kinTheme.
+
+      PatchConfig is how SkyrimNet lets a script change a setting. Its list of
+      sections names SkyrimNet's own, not plugin configs, so whether a
+      plugin's key takes the patch is not documented. When it refuses, the
+      choice is kept in the co-save instead and wins over kinTheme until the
+      patch works; when it takes, that copy is cleared so the dashboard stays
+      the one place the setting lives. }
+    If asTheme == ""
+        Return
+    EndIf
+    If SkyrimNetApi.PatchConfig(CFG(), "{\"kinTheme\":\"" + asTheme + "\"}")
+        StorageUtil.UnsetStringValue(None, "SNKin_Theme")
+        Diag(LOG_INFO(), "Theme set to " + asTheme + " (kinTheme).")
+    Else
+        StorageUtil.SetStringValue(None, "SNKin_Theme", asTheme)
+        Diag(LOG_WARN(), "SkyrimNet would not save kinTheme; the theme " + asTheme + \
+            " is kept in this save instead.")
+    EndIf
+EndFunction
+
+Function RepairRecordsStatic() Global
+    { The Kinship window's "Repair records": folds roster entries a load order
+      change split into duplicates. The hotkey menu's RepairRecords without
+      its confirmation, which the window asks for itself. }
+    Int broken = CountBrokenRecords()
+    If broken == 0
+        SNKin_Picker.Say("Nothing to repair - every recorded person still resolves.")
+        Return
+    EndIf
+    Int fixedCount = RepairFormDrift()
+    If fixedCount > 0
+        SNKin_Picker.Say(fixedCount + " record(s) repaired.")
+    Else
+        SNKin_Picker.Say("No repairs possible - those people are not in this load order.")
+    EndIf
 EndFunction
 
 Int Function HotkeyModifier() Global
@@ -356,6 +399,14 @@ Event OnKeyDown(Int aiKeyCode)
     Int mod = HotkeyModifier()
     If mod != 0 && !Input.IsKeyPressed(mod)
         Return
+    EndIf
+    ; THE KINSHIP WINDOW (1.13), on Kinship's Magelight page. The UILib menu
+    ; below is only the fallback for a DLL or Magelight that is missing.
+    If SKSE.GetPluginVersion("SkyrimNetKinship") >= 0
+        SNKin_Native.SetUiTheme(UiTheme())
+        If SNKin_Native.OpenKinshipUI()
+            Return
+        EndIf
     EndIf
     SNKin_Picker.OpenMenu()
 EndEvent
