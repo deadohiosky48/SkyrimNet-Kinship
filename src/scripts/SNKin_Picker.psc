@@ -41,7 +41,19 @@ UILIB_1 Function Lib() Global
     If Game.GetModByName("Fertility Mode.esm") == 255
         Return None
     EndIf
-    Return Game.GetFormFromFile(0x0D62, "Fertility Mode.esm") as UILIB_1
+    UILIB_1 lib = Game.GetFormFromFile(0x0D62, "Fertility Mode.esm") as UILIB_1
+    If lib != None
+        Return lib
+    EndIf
+    ; FERTILITY MODE 3 FIXES AND UPDATES (FM+) REPLACES THE HANDLER QUEST'S
+    ; SCRIPTS, and its replacement no longer carries UILIB_1 - so on FM+ the
+    ; cast above is None, and every newborn was given a generated name without
+    ; the box ever opening. FM+ attaches UILIB_1 to its own child-manager quest
+    ; instead (_JSW_SUB_ChildManager), which is where its naming box comes from.
+    If Game.GetModByName("Fertility Mode 3 Fixes and Updates.esp") != 255
+        Return Game.GetFormFromFile(0x084E, "Fertility Mode 3 Fixes and Updates.esp") as UILIB_1
+    EndIf
+    Return None
 EndFunction
 
 Function Say(String asText) Global
@@ -58,6 +70,22 @@ Function Diag(String asText) Global
       nothing at all, and the first adoption that did not happen is what proved
       that matters. }
     SNKin_Bridge.Diag(SNKin_Bridge.LOG_INFO(), "Picker: " + asText)
+EndFunction
+
+Function NoNamingBox(String asMother) Global
+    { The naming box cannot open: say so, on screen and in the log.
+
+      THIS WAS SILENT, and on Fertility Mode 3 Fixes and Updates it was every
+      birth: no box, no line in the log, and a child named "<mother>'s son"
+      that the player only found later in the panel. The birth notification is
+      off by default, so nothing at all told the player a child was born. }
+    If asMother != ""
+        Say(asMother + " has given birth. Name the child in the F1 panel.")
+    Else
+        Say("A child was born. Name them in the F1 panel.")
+    EndIf
+    Diag("No UILib provider for the naming box; the child keeps a generated name. " + \
+        "Fertility Mode's handler quest and FM+'s child manager both lack it.")
 EndFunction
 
 String Function AskChildNameFromList(String asWord, String asMother, String[] asNames) Global
@@ -82,6 +110,7 @@ String Function AskChildNameFromList(String asWord, String asMother, String[] as
     EndIf
     UILIB_1 provider = Lib()
     If provider == None
+        NoNamingBox(asMother)
         Return ""
     EndIf
     String title = "Choose a name for your " + asWord
@@ -109,6 +138,7 @@ String Function AskChildName(String asWord, String asMother) Global
       than as a reason to keep asking. }
     UILIB_1 provider = Lib()
     If provider == None
+        NoNamingBox(asMother)
         Return ""
     EndIf
     String title = "Name your " + asWord
