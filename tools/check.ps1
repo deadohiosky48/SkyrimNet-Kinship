@@ -205,7 +205,11 @@ foreach ($f in Get-ChildItem $src -Filter 'SNKin_*.psc' -File) {
 Write-Host "`nManifest type vs Papyrus read"
 $declared = @{}
 foreach ($m in [regex]::Matches($manifest, '(?s)path:\s*"(kin[A-Za-z0-9_]+)".*?type:\s*"([a-z]+)"')) {
-    $declared[$m.Groups[1].Value] = $m.Groups[2].Value
+    # A select reaches Papyrus as its option's name, and a hotkey as the
+    # virtual-key number SkyrimNet's widget stores.
+    $t = $m.Groups[2].Value
+    if ($t -eq 'select') { $t = 'string' } elseif ($t -eq 'hotkey') { $t = 'int' }
+    $declared[$m.Groups[1].Value] = $t
 }
 $readAs = @{}
 foreach ($f in Get-ChildItem $src -Filter 'SNKin_*.psc' -File) {

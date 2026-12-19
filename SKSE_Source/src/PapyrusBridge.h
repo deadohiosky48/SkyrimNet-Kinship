@@ -132,8 +132,6 @@ namespace Kinship::PapyrusBridge {
     // how many in a notification (SNKin_Bridge.RepairRecordsStatic, 1.13).
     bool RepairRecords();
 
-    // The theme picked in the Kinship window, saved to kinTheme (1.13).
-    bool ChooseTheme(const std::string& aTheme);
 
     bool IsAvailable();
 }

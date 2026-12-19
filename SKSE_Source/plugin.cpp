@@ -2,6 +2,7 @@
 
 #include "src/Decorators.h"
 #include "src/GrowUp.h"
+#include "src/Hotkey.h"
 #include "src/Kin.h"
 #include "src/KinshipPanel.h"
 #include "src/Natives.h"
@@ -34,6 +35,8 @@ namespace {
             Kinship::Kin::Index();
             Kinship::Decorators::Register();
             Kinship::Ui::Init();
+            Kinship::Hotkey::Attach();
+            Kinship::Hotkey::StartWatching();
         } else if (a_msg->type == SKSE::MessagingInterface::kNewGame) {
             Kinship::Signals::OnLoad();
         } else if (a_msg->type == SKSE::MessagingInterface::kPostLoadGame) {

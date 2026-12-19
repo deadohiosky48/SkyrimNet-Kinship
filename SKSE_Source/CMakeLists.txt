@@ -75,6 +75,7 @@ set(SOURCES
     src/FmStorage.cpp
     src/Ui.cpp
     src/UiMain.cpp
+    src/Hotkey.cpp
     src/GrowUp.cpp
     src/Kin.cpp
     src/SaveCopy.cpp

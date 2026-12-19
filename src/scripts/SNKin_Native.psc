@@ -108,11 +108,11 @@ String[] Function FmStrings(String asProperty) Global Native
 ; first aiFeatured from the parents' races; empty entries are ignored.
 Bool Function AskChildNameUI(Int aiIndex, String asWord, String asMother, String[] asNames, Int aiFeatured) Global Native
 
-; The colour scheme for Kinship's page, from kinTheme: Hearth, Ember, Dusk,
-; Frost, Grove or Vellum, any case. Called before anything opens the page.
-Function SetUiTheme(String asTheme) Global Native
+; The key that opens the Kinship window: a Windows virtual-key code (0 or less,
+; none) and the name of a key to hold with it ("None", "Left Shift", ...). False
+; when the key has no keyboard scan code or the modifier is not an option.
+Bool Function SetWindowHotkey(Int aiVirtualKey, String asModifier) Global Native
 
 ; THE KINSHIP WINDOW (1.13): opens it on Kinship's Magelight page, with whoever
-; is under the crosshair. False when it cannot be shown, and the caller falls
-; back to the hotkey menu. Pressed while it is open, it does nothing.
+; is under the crosshair. False when it cannot be shown. Pressed while it is open, it does nothing.
 Bool Function OpenKinshipUI() Global Native

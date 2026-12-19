@@ -94,59 +94,21 @@ Bool Function Notify() Global
     Return SkyrimNetApi.GetConfigBool(CFG(), "kinNotify", False)
 EndFunction
 
-Int Function HotkeyCode() Global
-    { DirectX scan code for the parent-assignment menu. Default 10, which is
-      the '9' key - the digit row is offset by one in DirectX scan codes.
-      Deliberately NOT 70 (Scroll Lock): NPC Renamer claims it, and many
-      keyboards do not have the key at all.
+Int Function WindowHotkey() Global
+    { The key that opens the Kinship window (1.13): a Windows VIRTUAL-KEY code,
+      because SkyrimNet's hotkey widget stores one - the player clicks it and
+      presses the key. Default 57, the '9' key. 0 or less: no key.
 
-      READ FROM SKYRIMNET'S OWN CONFIG, NOT MCM HELPER - which means this mod
-      takes no UI dependency at all.
-
-      MCM Helper was the obvious home for a keybind and was rejected after
-      reading NPC Renamer, which hit the wall on this exact load order: SkyUI's
-      mod registry is a Papyrus array capped at 128 entries, and past that a
-      menu registers but can never render - so MCM Helper's keybind can never
-      be bound, because binding happens ON the page that will not open. NPC
-      Renamer had to add a direct RegisterForKey anyway.
-
-      Given the key has to be registered directly regardless, putting the
-      setting in the SkyrimNet dashboard - which this mod already depends on
-      and which the player already has open - removes a dependency instead of
-      adding one. 0 disables the hotkey. }
-    Return SkyrimNetApi.GetConfigInt(CFG(), "kinHotkey", 10)
+      The DLL binds it, not RegisterForKey: input arrives as DirectInput scan
+      codes, and the DLL converts (Hotkey.cpp). It also watches settings.yaml,
+      so a new key works a couple of seconds after Save, with no reload. }
+    Return SkyrimNetApi.GetConfigInt(CFG(), "kinWindowHotkey", 57)
 EndFunction
 
-String Function UiTheme() Global
-    { Colour scheme for Kinship's Magelight page (1.13): Hearth, Ember, Dusk,
-      Frost, Grove or Vellum. Colours only; fonts and layout never change. }
-    String chosen = StorageUtil.GetStringValue(None, "SNKin_Theme", "")
-    If chosen != ""
-        Return chosen
-    EndIf
-    Return SkyrimNetApi.GetConfigString(CFG(), "kinTheme", "Hearth")
-EndFunction
-
-Function ThemeChosenStatic(String asTheme) Global
-    { The theme picked in the Kinship window's settings, saved to kinTheme.
-
-      PatchConfig is how SkyrimNet lets a script change a setting. Its list of
-      sections names SkyrimNet's own, not plugin configs, so whether a
-      plugin's key takes the patch is not documented. When it refuses, the
-      choice is kept in the co-save instead and wins over kinTheme until the
-      patch works; when it takes, that copy is cleared so the dashboard stays
-      the one place the setting lives. }
-    If asTheme == ""
-        Return
-    EndIf
-    If SkyrimNetApi.PatchConfig(CFG(), "{\"kinTheme\":\"" + asTheme + "\"}")
-        StorageUtil.UnsetStringValue(None, "SNKin_Theme")
-        Diag(LOG_INFO(), "Theme set to " + asTheme + " (kinTheme).")
-    Else
-        StorageUtil.SetStringValue(None, "SNKin_Theme", asTheme)
-        Diag(LOG_WARN(), "SkyrimNet would not save kinTheme; the theme " + asTheme + \
-            " is kept in this save instead.")
-    EndIf
+String Function WindowHotkeyModifier() Global
+    { The key to hold with it: None, Left Shift, Right Shift, Left Ctrl, Right
+      Ctrl, Left Alt or Right Alt. Default Left Shift, giving Left Shift + 9. }
+    Return SkyrimNetApi.GetConfigString(CFG(), "kinWindowHotkeyModifier", "Left Shift")
 EndFunction
 
 Function RepairRecordsStatic() Global
@@ -164,13 +126,6 @@ Function RepairRecordsStatic() Global
     Else
         SNKin_Picker.Say("No repairs possible - those people are not in this load order.")
     EndIf
-EndFunction
-
-Int Function HotkeyModifier() Global
-    { Optional held modifier, Dynamic-Activation-Key style. Default 42, giving
-      Left Shift + 9. 0 = none.
-      42 Left Shift, 29 Left Ctrl, 56 Left Alt. }
-    Return SkyrimNetApi.GetConfigInt(CFG(), "kinHotkeyModifier", 42)
 EndFunction
 
 ; ===========================================================================
@@ -372,44 +327,18 @@ Actor Function FmPlusFather(Int aiIndex) Global
 EndFunction
 
 Function RegisterHotkey()
-    { Registers the parent-assignment key directly, every load.
-
-      Key registrations do NOT survive a save/load, which is why this sits in
-      Bootstrap alongside the decorator and ModEvent registrations rather than
-      in OnInit. }
-    Int code = HotkeyCode()
+    { Hands the window's key to the DLL, every load. The DLL holds the binding
+      and follows later changes to the settings itself; this makes it right
+      from the first load even before SkyrimNet has written settings.yaml. }
     UnregisterForAllKeys()
-    If code > 0
-        RegisterForKey(code)
-        Diag(LOG_INFO(), "Parent-assignment hotkey armed on scan code " + code + ".")
-    Else
-        Diag(LOG_INFO(), "Parent-assignment hotkey disabled (kinHotkey = 0).")
+    If SKSE.GetPluginVersion("SkyrimNetKinship") < 0
+        Diag(LOG_WARN(), "SkyrimNetKinship.dll is not loaded: the Kinship window and its hotkey are unavailable.")
+        Return
+    EndIf
+    If !SNKin_Native.SetWindowHotkey(WindowHotkey(), WindowHotkeyModifier())
+        Diag(LOG_WARN(), "The Kinship window hotkey could not be bound - see SkyrimNetKinship.log.")
     EndIf
 EndFunction
-
-Event OnKeyDown(Int aiKeyCode)
-    If aiKeyCode != HotkeyCode()
-        Return
-    EndIf
-    ; Never while a menu is open - the picker opens its own, and firing from
-    ; inside one stacks menus.
-    If Utility.IsInMenuMode()
-        Return
-    EndIf
-    Int mod = HotkeyModifier()
-    If mod != 0 && !Input.IsKeyPressed(mod)
-        Return
-    EndIf
-    ; THE KINSHIP WINDOW (1.13), on Kinship's Magelight page. The UILib menu
-    ; below is only the fallback for a DLL or Magelight that is missing.
-    If SKSE.GetPluginVersion("SkyrimNetKinship") >= 0
-        SNKin_Native.SetUiTheme(UiTheme())
-        If SNKin_Native.OpenKinshipUI()
-            Return
-        EndIf
-    EndIf
-    SNKin_Picker.OpenMenu()
-EndEvent
 
 Function RegisterEvents()
     { FMR fires these through _JSW_BB_Utility.SendDetailedTrackingEvent and
@@ -3868,6 +3797,25 @@ Int Function StageCap() Global
     Return STAGE_ADULT()
 EndFunction
 
+Int Function StageBackfill() Global
+    { kinStageBackfill (a dropdown from 1.13): the stage for children who were
+      already there when life stages were switched on. Older settings hold the
+      stage's number, 0 to 5, and are read as that. Anything else is Child. }
+    String s = SkyrimNetApi.GetConfigString(CFG(), "kinStageBackfill", "Child")
+    If s == "Newborn" || s == "0"
+        Return 0
+    ElseIf s == "Infant" || s == "1"
+        Return 1
+    ElseIf s == "Toddler" || s == "2"
+        Return 2
+    ElseIf s == "Adolescent" || s == "4"
+        Return 4
+    ElseIf s == "Adult" || s == "5"
+        Return 5
+    EndIf
+    Return 3
+EndFunction
+
 String Function StageName(Int aiStage) Global
     If aiStage <= 0
         Return "newborn"
@@ -5342,7 +5290,6 @@ Function PromptPendingNames() Global
                 If poolN > 0
                     offer = NamePoolArray()
                 EndIf
-                SNKin_Native.SetUiTheme(UiTheme())
                 If SNKin_Native.AskChildNameUI(i, word, mum, offer, NamePoolFeatured())
                     Return
                 EndIf
@@ -8066,7 +8013,7 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
             ; configured stage and the panel corrects the rest. Children with no
             ; actor at all get the same default: unknowable, and it matters
             ; least, because nothing renders a persona for them.
-            Int planted = SkyrimNetApi.GetConfigInt(CFG(), "kinStageBackfill", 3)
+            Int planted = StageBackfill()
             ; THE BODY FIRST WHEN IT CAN ANSWER, then the binding. Same order
             ; and the same reasoning as the grown check further down - direct
             ; evidence outranks a proxy, and a proxy that contradicts what the

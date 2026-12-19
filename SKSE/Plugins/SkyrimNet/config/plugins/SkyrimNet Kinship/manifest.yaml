@@ -1,6 +1,6 @@
 plugin:
   name: "SkyrimNet Kinship"
-  version: "1.13.0-dev5"
+  version: "1.13.0-dev6"
   description: "Makes parentage permanent and visible to SkyrimNet — a child knows who its parents are, and a mother never forgets the child she bore. Works with Fertility Mode Reloaded, Fertility Mode v3 and Beeing Female NG, and with adopted children on their own."
   icon: "🍼"
 
@@ -103,7 +103,7 @@ schema:
 
     - name: "Children Stop Aging At"
       path: "kinStageMax"
-      type: "string"
+      type: "select"
       description: "The oldest Kinship lets a child become. Adult is the usual life: they grow up and get an adult body. Adolescent or Child stops the clock there, so they never reach adult and never grow up. It holds children where they are rather than making anyone younger: a child already past the stage you pick stays at the one they have, and a child who has already grown up stays grown. It only stops the growing up Kinship does. Fertility Mode's children who come back from training as adults, and Beeing Female's own grow-up, are those mods' doing. Set it back to Adult and children carry on aging from where they were held."
       defaultValue: "Adult"
       options:
@@ -114,11 +114,16 @@ schema:
 
     - name: "Stage For Existing Children"
       path: "kinStageBackfill"
-      type: "int"
-      description: "The stage to plant children who already existed when life stages were switched on. Their recorded birth date is when this mod first saw them, not when they were born, so computing a stage from it would call a grown child a newborn. 0 newborn, 1 infant, 2 toddler, 3 child, 4 adolescent, 5 adult. Correct individuals in the panel afterwards."
-      defaultValue: 3
-      min: 0
-      max: 5
+      type: "select"
+      description: "The stage given to children who already existed when life stages were switched on. Their recorded birth date is when Kinship first saw them, not when they were born, so working a stage out from it would call a grown child a newborn. They age on from the stage chosen here; correct any one of them in the Kinship window afterwards. Default: Child."
+      defaultValue: "Child"
+      options:
+        - Newborn
+        - Infant
+        - Toddler
+        - Child
+        - Adolescent
+        - Adult
       category: "Life Stages"
 
     - name: "Take Fertility Mode's Baby Item"
@@ -169,37 +174,27 @@ schema:
       max: 1.5
       category: "Life Stages"
 
-    - name: "Assign Parent Hotkey"
-      path: "kinHotkey"
-      type: "int"
-      description: "DirectX scan code for the in-game menu that assigns a parent to a child. Point at someone and press it, or use it to pick from everyone Fertility Mode is tracking. Default 10, used with the modifier below as Left Shift + 9. NOTE the digit row is offset by one in DirectX scan codes: 2 is '1', 10 is '9', 11 is '0' - scan code 9 is the '8' key. Other commonly free codes: 87 F11, 88 F12, 199 Home, 207 End, 210 Insert, 197 Pause. Deliberately not 70 (Scroll Lock): NPC Renamer claims it and many keyboards lack the key. Set to 0 to disable the key entirely."
-      defaultValue: 10
-      min: 0
-      max: 255
-      category: "Assigning Parents"
+    - name: "Kinship Window Hotkey"
+      path: "kinWindowHotkey"
+      type: "hotkey"
+      description: "Opens the Kinship window: your children and their records, and whoever you are looking at. Click the box and press the key. Default 9, held with the modifier below as Left Shift + 9. Pick a key nothing else in your load order uses. A change works a couple of seconds after you save, with no reload."
+      defaultValue: 57
+      category: "Kinship Window"
 
-    - name: "Hotkey Modifier"
-      path: "kinHotkeyModifier"
-      type: "int"
-      description: "Optional key that must be held with the hotkey, for a Dynamic-Activation-Key style chord. 0 for none, 42 Left Shift, 29 Left Ctrl, 56 Left Alt. Default 42 (Left Shift), giving Left Shift + 9. A chord is the default because it cannot collide with a bare keypress in a large load order - though note the modifier is only checked by this mod, so whatever else owns the base key still sees the press."
-      defaultValue: 42
-      min: 0
-      max: 255
-      category: "Assigning Parents"
-
-    - name: "Theme"
-      path: "kinTheme"
-      type: "string"
-      description: "Colours of Kinship's window and naming box. The same choice is in the window's own settings. Hearth is warm charcoal and brass, Ember umber and copper, Dusk plum and rose, Frost slate and ice blue, Grove near-black and sage, Vellum a light ivory page. Default: Hearth."
-      defaultValue: "Hearth"
+    - name: "Kinship Window Hotkey Modifier"
+      path: "kinWindowHotkeyModifier"
+      type: "select"
+      description: "A key to hold with the hotkey. Each side counts on its own: Left Shift does not accept Right Shift. It only narrows when Kinship opens; another mod using the same key still sees the press. Default: Left Shift."
+      defaultValue: "Left Shift"
       options:
-        - Hearth
-        - Ember
-        - Dusk
-        - Frost
-        - Grove
-        - Vellum
-      category: "General"
+        - None
+        - Left Shift
+        - Right Shift
+        - Left Ctrl
+        - Right Ctrl
+        - Left Alt
+        - Right Alt
+      category: "Kinship Window"
 
     - name: "Log Level"
       path: "kinLogLevel"

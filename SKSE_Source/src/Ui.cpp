@@ -3,6 +3,7 @@
 #include "PCH.h"
 
 #include "PapyrusBridge.h"
+#include "Hotkey.h"
 #include "UiMain.h"
 
 #include "MagelightUI/MagelightUI_API.h"
@@ -13,6 +14,7 @@
 #include <atomic>
 #include <cctype>
 #include <filesystem>
+#include <fstream>
 #include <mutex>
 
 // Ported from Relationships' native/src/MagelightHost.cpp. What carries over:
@@ -43,9 +45,34 @@ namespace Kinship::Ui {
         // The naming question on screen: its roster index, or -1. Game thread only.
         std::int32_t g_asking = -1;
 
-        // The colour scheme from kinTheme, lower case. Papyrus sets it before
-        // anything opens the page, and every message carries it. Game thread.
+        // The colour scheme, lower case; every message carries it. Chosen in
+        // the window's own settings and kept by the DLL in kThemeFile, for
+        // every save alike - it is a preference, not part of a playthrough.
+        // Game thread.
         std::string g_theme = "hearth";
+        constexpr auto kThemeFile = "Data/SKSE/Plugins/StorageUtilData/SNKin_UI.json";
+
+        void LoadTheme() {
+            std::ifstream in(kThemeFile, std::ios::binary);
+            if (!in) {
+                return;
+            }
+            const auto j = nlohmann::json::parse(in, nullptr, false);
+            if (j.is_object() && j.contains("theme") && j["theme"].is_string() && !j["theme"].get<std::string>().empty()) {
+                g_theme = j["theme"].get<std::string>();
+            }
+        }
+
+        void SaveTheme() {
+            std::error_code ec;
+            std::filesystem::create_directories(std::filesystem::path(kThemeFile).parent_path(), ec);
+            std::ofstream out(kThemeFile, std::ios::binary | std::ios::trunc);
+            if (!out) {
+                SKSE::log::warn("Kinship window: could not save the theme to {}", kThemeFile);
+                return;
+            }
+            out << nlohmann::json{ { "theme", g_theme } }.dump();
+        }
 
         // The Kinship window is open. Game thread.
         bool g_mainOpen = false;
@@ -167,9 +194,7 @@ namespace Kinship::Ui {
                 }
                 g_theme = theme;
                 Send({ { "type", "theme" } });
-                // kinTheme's options are capitalised: Hearth, not hearth.
-                theme[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(theme[0])));
-                PapyrusBridge::ChooseTheme(theme);
+                SaveTheme();
                 return;
             }
             UiMain::Run(msg);
@@ -315,22 +340,16 @@ namespace Kinship::Ui {
 
         bool OpenKinshipUINative(RE::StaticFunctionTag*) { return OpenKinship(); }
 
-        void SetUiThemeNative(RE::StaticFunctionTag*, RE::BSFixedString a_theme) {
-            std::string theme = a_theme.c_str();
-            std::ranges::transform(theme, theme.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-            if (theme.empty()) {
-                theme = "hearth";
-            }
-            if (theme != g_theme) {
-                g_theme = theme;
-                if (g_domReady) {
-                    Send({ { "type", "theme" } });
-                }
-            }
+        // Papyrus at every bootstrap: kinWindowHotkey (a virtual key, from
+        // SkyrimNet's hotkey widget) and kinWindowHotkeyModifier (an option's
+        // name). The settings watcher in Hotkey.cpp follows later changes.
+        bool SetWindowHotkeyNative(RE::StaticFunctionTag*, std::int32_t a_virtualKey, RE::BSFixedString a_modifier) {
+            return Hotkey::Bind(a_virtualKey, a_modifier.c_str());
         }
     }
 
     void Init() {
+        LoadTheme();
         g_api = API::RequestApi4();
         if (!g_api) {
             SKSE::log::warn("Magelight UI is not installed: Kinship's naming box falls back to Fertility Mode's");
@@ -432,8 +451,8 @@ namespace Kinship::Ui {
 
     void RegisterFunctions(RE::BSScript::IVirtualMachine* a_vm) {
         a_vm->RegisterFunction("AskChildNameUI", "SNKin_Native", AskChildNameNative);
-        a_vm->RegisterFunction("SetUiTheme", "SNKin_Native", SetUiThemeNative);
+        a_vm->RegisterFunction("SetWindowHotkey", "SNKin_Native", SetWindowHotkeyNative);
         a_vm->RegisterFunction("OpenKinshipUI", "SNKin_Native", OpenKinshipUINative);
-        SKSE::log::info("Registered SNKin_Native.AskChildNameUI, SetUiTheme, OpenKinshipUI");
+        SKSE::log::info("Registered SNKin_Native.AskChildNameUI, SetWindowHotkey, OpenKinshipUI");
     }
 }

@@ -16,7 +16,7 @@
          The Kinship window's data; main.js documents it and draws it.
 
      Any message may carry "theme":"hearth" (or ember, dusk, frost, grove,
-     vellum): the colour scheme from Kinship's kinTheme setting. theme.css
+     vellum): the colour scheme picked in the window's settings. theme.css
      keys off <html data-theme>. Unknown names fall back to hearth.
 
    PAGE -> NATIVE  (registered by the DLL; the page only calls them)

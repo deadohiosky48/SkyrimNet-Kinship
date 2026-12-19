@@ -22,7 +22,9 @@ pages have no network, so nothing loads from the web.
 
 A theme is a `[data-theme]` block that sets every colour token and nothing else.
 The page sets `<html data-theme="…">`. Each mod keeps its own setting:
-Kinship's is `kinTheme`.
+Kinship's is picked in its window's settings and kept by the DLL in
+`StorageUtilData/SNKin_UI.json`, the same for every save. It is not in
+SkyrimNet's settings page: the choice lives where it can be seen.
 
 | Theme | Colours |
 |---|---|
