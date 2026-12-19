@@ -5139,6 +5139,19 @@ Function PromptPendingNames() Global
                     JsonUtil.GetIntValue(StoreFile(), "child." + i + ".fatherId", 0)) as Actor
                 poolN = BuildNamePool(RaceKey(mother), RaceKey(father), ChildSex(i))
             EndIf
+            ; KINSHIP'S OWN BOX FIRST (1.12.2), on its Magelight page: typing in
+            ; any language, VR, and no dependence on a fertility mod's UI. It
+            ; answers later, through ChildNamedStatic, so the lock stays held
+            ; and this returns; the answer asks for the next child.
+            If SKSE.GetPluginVersion("SkyrimNetKinship") >= 0
+                String[] offer = new String[1]
+                If poolN > 0
+                    offer = NamePoolArray()
+                EndIf
+                If SNKin_Native.AskChildNameUI(i, word, mum, offer)
+                    Return
+                EndIf
+            EndIf
             If poolN > 0
                 given = SNKin_Picker.AskChildNameFromList(word, mum, NamePoolArray())
             Else
@@ -5157,6 +5170,39 @@ Function PromptPendingNames() Global
         i += 1
     EndWhile
     ReleaseNameLock()
+EndFunction
+
+Function ChildNamedStatic(Int aiIdx, String asName, Int aiOutcome) Global
+    { The naming box's answer, from Kinship's Magelight page.
+
+      aiOutcome 1: named asName. 2: the player asked for a generated name, the
+      same as declining Fertility Mode's box. 0: the box closed without an
+      answer (Escape, a load): the child keeps waiting and is asked again on
+      the next sweep, rather than taking a name the player never chose. }
+    ReleaseNameLock()
+    If aiIdx < 0 || JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".needsName", 0) != 1
+        Return
+    EndIf
+    String word = JsonUtil.GetStringValue(StoreFile(), "child." + aiIdx + ".gender", "child")
+    String mum = JsonUtil.GetStringValue(StoreFile(), "child." + aiIdx + ".mother", "")
+    If aiOutcome == 0
+        Diag(LOG_INFO(), "The naming box for " + mum + "'s " + word + " closed without a name; asking again later.")
+        Return
+    EndIf
+    If aiOutcome == 1 && asName != ""
+        ; The roster is keyed by name, so a repeat would be unfindable.
+        If JsonUtil.StringListFind(StoreFile(), "roster", asName) >= 0
+            SNKin_Picker.Say("There is already a " + asName + " on the family roster - try another name.")
+            PromptPendingNames()
+            Return
+        EndIf
+        RenameChildRecord(aiIdx, asName)
+        Diag(LOG_INFO(), "Named " + mum + "'s " + word + " " + asName + ".")
+    Else
+        RenameChildRecord(aiIdx, GeneratedChildName(aiIdx, word))
+    EndIf
+    ; The next child waiting, if any.
+    PromptPendingNames()
 EndFunction
 
 String Function GeneratedChildName(Int aiIdx, String asWord) Global

@@ -87,3 +87,9 @@ Bool Function RefreshGrownBody(Actor akAdult) Global Native
 Bool Function FmHas(String asProperty) Global Native
 Form[] Function FmForms(String asProperty) Global Native
 String[] Function FmStrings(String asProperty) Global Native
+
+; THE NAMING BOX ON KINSHIP'S MAGELIGHT PAGE (1.12.2). False when the page
+; cannot be shown (no Magelight, another mod's page has input, the page has not
+; loaded) and the caller asks Fertility Mode's UILib instead. The answer comes
+; back as SNKin_Bridge.ChildNamedStatic. Empty suggestions are ignored.
+Bool Function AskChildNameUI(Int aiIndex, String asWord, String asMother, String[] asSuggestions) Global Native
