@@ -273,6 +273,55 @@ _JSW_BB_Storage Function ResolveStorage() Global
     Return handler as _JSW_BB_Storage
 EndFunction
 
+Bool Function FmPlus() Global
+    { True on Fertility Mode 3 Fixes and Updates (FM+), whose storage script
+      shares a name with Fertility Mode Reloaded's but not its properties.
+
+      FM+ has no CurrentFather, LastFather, CurrentFatherRef, LastFatherRef,
+      PlayerChildFatherName or SpawnedChildActorRefs, and declares
+      BirthBabyRace and PlayerChildRace as Form[]. A compiled read of any of
+      those fails on FM+, so on FM+ they go through SNKin_Native's
+      by-name readers instead. Read from the disassembled FM+ 2.61 scripts.
+
+      FMR keeps its compiled reads, so a missing DLL changes nothing there. }
+    If SKSE.GetPluginVersion("SkyrimNetKinship") < 0
+        Return False
+    EndIf
+    If Game.GetModByName("Fertility Mode.esm") == 255
+        Return False
+    EndIf
+    Return !SNKin_Native.FmHas("CurrentFather") && SNKin_Native.FmHas("CurrentFatherForm")
+EndFunction
+
+String Function FmPlusFatherName(Int aiIndex) Global
+    { FatherNameAt for FM+: its father arrays hold the actor, not a name. }
+    Actor father = FmPlusFather(aiIndex)
+    If father == None
+        Return ""
+    EndIf
+    Return father.GetDisplayName()
+EndFunction
+
+Actor Function FmPlusFather(Int aiIndex) Global
+    { The father FM+ holds for a tracked mother, current first then last - the
+      same race FatherNameAt describes. }
+    If aiIndex < 0
+        Return None
+    EndIf
+    Form[] refs = SNKin_Native.FmForms("CurrentFatherForm")
+    Actor father = None
+    If aiIndex < refs.Length
+        father = refs[aiIndex] as Actor
+    EndIf
+    If father == None
+        refs = SNKin_Native.FmForms("LastFatherForm")
+        If aiIndex < refs.Length
+            father = refs[aiIndex] as Actor
+        EndIf
+    EndIf
+    Return father
+EndFunction
+
 Function RegisterHotkey()
     { Registers the parent-assignment key directly, every load.
 
@@ -557,6 +606,9 @@ String Function FatherNameAt(Int aiIndex)
     If _store == None || aiIndex < 0
         Return ""
     EndIf
+    If FmPlus()
+        Return FmPlusFatherName(aiIndex)
+    EndIf
     String[] current = _store.CurrentFather
     If current && aiIndex < current.Length && current[aiIndex] != ""
         Return current[aiIndex]
@@ -596,14 +648,18 @@ Function CaptureFatherRef(Actor akMother, Int aiIndex, Bool abCurrent)
     ; event that brought us here, so which one holds the father depends on
     ; whose listener ran first. Checking both removes the race entirely.
     Actor father = None
-    Form[] refs = _store.CurrentFatherRef
-    If refs && aiIndex < refs.Length
-        father = refs[aiIndex] as Actor
-    EndIf
-    If father == None
-        refs = _store.LastFatherRef
+    If FmPlus()
+        father = FmPlusFather(aiIndex)
+    Else
+        Form[] refs = _store.CurrentFatherRef
         If refs && aiIndex < refs.Length
             father = refs[aiIndex] as Actor
+        EndIf
+        If father == None
+            refs = _store.LastFatherRef
+            If refs && aiIndex < refs.Length
+                father = refs[aiIndex] as Actor
+            EndIf
         EndIf
     EndIf
     If father == None
@@ -1459,8 +1515,16 @@ Function NoteNewChildren()
         Return
     EndIf
     Int[] genders = _store.PlayerChildGender
-    String[] races = _store.PlayerChildRace
-    String[] fathers = _store.PlayerChildFatherName
+    String[] races
+    String[] fathers
+    If FmPlus()
+        ; FM+ keeps races as forms and has no father-name array at all.
+        races = SNKin_Native.FmStrings("PlayerChildRace")
+        fathers = SNKin_Native.FmStrings("PlayerChildFatherName")
+    Else
+        races = _store.PlayerChildRace
+        fathers = _store.PlayerChildFatherName
+    EndIf
 
     Int i = 0
     While i < names.Length
@@ -2358,7 +2422,8 @@ Function BindSpawnedChildren()
       reference (Util.RenameChild -> SetDisplayName). The ActorBase is a shared
       generic - Nicollette's is literally "Player's Nord Mage Daughter" - so it
       cannot identify anyone. }
-    If _store == None
+    If _store == None || FmPlus()
+        ; FM+ has no SpawnedChildActorRefs: its summoned children are its own.
         Return
     EndIf
     Actor[] spawned = _store.SpawnedChildActorRefs
@@ -5201,6 +5266,19 @@ Function PromptPendingNames() Global
                     JsonUtil.GetIntValue(StoreFile(), "child." + i + ".fatherId", 0)) as Actor
                 poolN = BuildNamePool(RaceKey(mother), RaceKey(father), ChildSex(i))
             EndIf
+            ; KINSHIP'S OWN BOX FIRST (1.13), on its Magelight page: typing in
+            ; any language, VR, and no dependence on a fertility mod's UI. It
+            ; answers later, through ChildNamedStatic, so the lock stays held
+            ; and this returns; the answer asks for the next child.
+            If SKSE.GetPluginVersion("SkyrimNetKinship") >= 0
+                String[] offer = new String[1]
+                If poolN > 0
+                    offer = NamePoolArray()
+                EndIf
+                If SNKin_Native.AskChildNameUI(i, word, mum, offer)
+                    Return
+                EndIf
+            EndIf
             If poolN > 0
                 given = SNKin_Picker.AskChildNameFromList(word, mum, NamePoolArray())
             Else
@@ -5219,6 +5297,39 @@ Function PromptPendingNames() Global
         i += 1
     EndWhile
     ReleaseNameLock()
+EndFunction
+
+Function ChildNamedStatic(Int aiIdx, String asName, Int aiOutcome) Global
+    { The naming box's answer, from Kinship's Magelight page.
+
+      aiOutcome 1: named asName. 2: the player asked for a generated name, the
+      same as declining Fertility Mode's box. 0: the box closed without an
+      answer (Escape, a load): the child keeps waiting and is asked again on
+      the next sweep, rather than taking a name the player never chose. }
+    ReleaseNameLock()
+    If aiIdx < 0 || JsonUtil.GetIntValue(StoreFile(), "child." + aiIdx + ".needsName", 0) != 1
+        Return
+    EndIf
+    String word = JsonUtil.GetStringValue(StoreFile(), "child." + aiIdx + ".gender", "child")
+    String mum = JsonUtil.GetStringValue(StoreFile(), "child." + aiIdx + ".mother", "")
+    If aiOutcome == 0
+        Diag(LOG_INFO(), "The naming box for " + mum + "'s " + word + " closed without a name; asking again later.")
+        Return
+    EndIf
+    If aiOutcome == 1 && asName != ""
+        ; The roster is keyed by name, so a repeat would be unfindable.
+        If JsonUtil.StringListFind(StoreFile(), "roster", asName) >= 0
+            SNKin_Picker.Say("There is already a " + asName + " on the family roster - try another name.")
+            PromptPendingNames()
+            Return
+        EndIf
+        RenameChildRecord(aiIdx, asName)
+        Diag(LOG_INFO(), "Named " + mum + "'s " + word + " " + asName + ".")
+    Else
+        RenameChildRecord(aiIdx, GeneratedChildName(aiIdx, word))
+    EndIf
+    ; The next child waiting, if any.
+    PromptPendingNames()
 EndFunction
 
 String Function GeneratedChildName(Int aiIdx, String asWord) Global
@@ -6676,7 +6787,7 @@ EndFunction
 ; store and written again on every load (ReapplyGrownLooks).
 ;
 ; A SLOT IS ONE FACE, so two adults can never share one: every reference placed
-; from a record wears that record's look. The pool was 48 until 1.12.2, and a
+; from a record wears that record's look. The pool was 48 until 1.13, and a
 ; slot was never given back, so 48 children growing up in one save - dead or
 ; alive - filled it for good. It is 256 now (the plugin is light, so this costs
 ; no load-order slot), and the slot of an adult who died is freed once their
@@ -7426,6 +7537,23 @@ Bool Function ConfiscateEnabled() Global
     Return SkyrimNetApi.GetConfigBool(CFG(), "kinStageConfiscate", False)
 EndFunction
 
+Int Function TakeItems(Actor akMother, Form[] akKinds) Global
+    { Removes every item of these kinds from the mother, silently. The count. }
+    Int taken = 0
+    Int n = akKinds.Length
+    While n > 0
+        n -= 1
+        If akKinds[n] != None
+            Int held = akMother.GetItemCount(akKinds[n])
+            If held > 0
+                akMother.RemoveItem(akKinds[n], held, True)
+                taken += held
+            EndIf
+        EndIf
+    EndWhile
+    Return taken
+EndFunction
+
 Int Function TakeBabyItem(Int aiIdx) Global
     { Removes FMR's baby armor from this child's mother and stops its clock.
 
@@ -7527,21 +7655,28 @@ Int Function TakeBabyItem(Int aiIdx) Global
 
     ; Papyrus arrays are references, so this writes through to FMR's storage
     ; exactly as its own `Storage.BabyAdded[index] = 0.0` does.
-    Armor[] kinds = store.BirthBabyRace
-    Int n = kinds.Length
     Int taken = 0
-    While n > 0
-        n -= 1
-        If kinds[n] != None
-            Int held = mother.GetItemCount(kinds[n])
-            If held > 0
-                ; Silent. A birth is not a pickpocketing, and the corner
-                ; message would fire for a mother on the far side of Skyrim.
-                mother.RemoveItem(kinds[n], held, True)
-                taken += held
+    If FmPlus()
+        ; FM+ DECLARES THE LIST AS Form[], where FMR has Armor[]. Read as FMR's
+        ; type, the list can fail to arrive at all, and then no baby item is
+        ; taken and FM+ raises a second child of its own.
+        taken = TakeItems(mother, SNKin_Native.FmForms("BirthBabyRace"))
+    Else
+        Armor[] kinds = store.BirthBabyRace
+        Int n = kinds.Length
+        While n > 0
+            n -= 1
+            If kinds[n] != None
+                Int held = mother.GetItemCount(kinds[n])
+                If held > 0
+                    ; Silent. A birth is not a pickpocketing, and the corner
+                    ; message would fire for a mother on the far side of Skyrim.
+                    mother.RemoveItem(kinds[n], held, True)
+                    taken += held
+                EndIf
             EndIf
-        EndIf
-    EndWhile
+        EndWhile
+    EndIf
 
     String nm = JsonUtil.GetStringValue(StoreFile(), "child." + aiIdx + ".name", "?")
     Float babyWindow = BabyDurationDays()
@@ -8923,7 +9058,8 @@ EndFunction
 Function ClearBindings()
     { Drops SNKin_Bound from every spawned child so BindSpawnedChildren will
       look at them again. }
-    If _store == None
+    If _store == None || FmPlus()
+        ; FM+ has no SpawnedChildActorRefs: its summoned children are its own.
         Return
     EndIf
     Actor[] spawned = _store.SpawnedChildActorRefs

@@ -27,7 +27,7 @@ namespace Kinship::Store {
         bool hidden = false;          // tombstoned: kept for index stability, not shown
         int stage = -1;              // 0 newborn .. 5 adult; -1 = stages off or not yet computed
         bool hasBody = false;        // a live actor reference is recorded for this child
-        bool departed = false;       // grew up, died, and the body was removed (1.12.2)
+        bool departed = false;       // grew up, died, and the body was removed (1.13)
         // The actual reference. Papyrus has no unsigned type, so a 0xFF dynamic
         // form id arrives here negative - mask to 32 bits before looking it up.
         std::int32_t refId = 0;

@@ -232,6 +232,19 @@ try {
         $dllNote = 'not built - Papyrus-only package'
     }
 
+    # --- 3b2. Kinship's Magelight page --------------------------------------
+    # Data\Magelight\snkinship\ is where Magelight pins this mod's file reads,
+    # and Ui.cpp loads index.html from there. mock\ is the browser stand-in
+    # for the game and never ships.
+    $page = Join-Path $repo 'ui\kinship'
+    $pageOut = Join-Path $stage 'Magelight\snkinship'
+    New-Item -ItemType Directory -Force -Path $pageOut | Out-Null
+    Get-ChildItem $page -File | Copy-Item -Destination $pageOut
+    if (Get-ChildItem $pageOut -Recurse | Where-Object { $_.FullName -match '\\mock(\\|$)' }) {
+        throw "The page's mock host was staged; it must not ship"
+    }
+    $pageNote = "$((Get-ChildItem $pageOut -File).Count) file(s)"
+
     # --- 3c. refuse to ship the builder's directory layout quietly ----------
     # __FILE__ and std::source_location bake ABSOLUTE source paths into the DLL.
     # 1.0.0 and 1.1.0 both shipped eight, including the full path to the
@@ -340,6 +353,7 @@ try {
     Write-Host "  plugin    : SNKin_Integration.esp ($eslNote)"
     Write-Host "  SKSE dll  : $dllNote"
     Write-Host "  dll paths : $pathNote"
+    Write-Host "  page      : Magelight\snkinship, $pageNote"
     Write-Host "  size      : $([math]::Round((Get-Item $zip).Length / 1KB, 1)) KB"
 }
 finally {

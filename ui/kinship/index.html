@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kinship</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- Everything here is local: Magelight serves the page from
+     Data/Magelight/snkinship/ with no network. No CDN, no web font. -->
+
+<!-- THE NAMING BOX. A child Kinship has just recorded needs a name. -->
+<div class="scrim" id="name-box" hidden>
+  <form class="dialog" id="name-form" autocomplete="off">
+    <h1 class="dialog-title" id="name-title">Name your child</h1>
+    <p class="dialog-sub" id="name-sub"></p>
+    <label class="field">
+      <span class="field-label">Name</span>
+      <input type="text" id="name-input" maxlength="40" spellcheck="false">
+    </label>
+    <p class="field-error" id="name-error" role="alert" hidden></p>
+    <div class="suggest" id="name-suggest-wrap" hidden>
+      <span class="field-label">Suggestions</span>
+      <div class="chips" id="name-suggest"></div>
+    </div>
+    <div class="dialog-buttons">
+      <button type="button" class="btn btn-quiet" id="name-skip" title="Kinship gives the child a placeholder name, which you can change in Kinship's menu later">Choose later</button>
+      <button type="submit" class="btn btn-accent" id="name-ok">Name</button>
+    </div>
+  </form>
+</div>
+
+<script src="app.js"></script>
+<!-- In a browser only: mock/host.js stands in for the game. Never shipped. -->
+<script>
+  if (!window.snkinNamed) {
+    var s = document.createElement('script');
+    s.src = 'mock/host.js';
+    document.body.appendChild(s);
+  }
+</script>
+</body>
+</html>

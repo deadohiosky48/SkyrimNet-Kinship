@@ -7,6 +7,7 @@
 #include "src/Natives.h"
 #include "src/Signals.h"
 #include "src/Store.h"
+#include "src/Ui.h"
 
 namespace {
 
@@ -32,6 +33,7 @@ namespace {
             Kinship::Panel::Register();
             Kinship::Kin::Index();
             Kinship::Decorators::Register();
+            Kinship::Ui::Init();
         } else if (a_msg->type == SKSE::MessagingInterface::kNewGame) {
             Kinship::Signals::OnLoad();
         } else if (a_msg->type == SKSE::MessagingInterface::kPostLoadGame) {

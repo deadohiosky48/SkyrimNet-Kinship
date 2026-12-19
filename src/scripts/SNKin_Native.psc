@@ -91,3 +91,18 @@ Function Signal(String asName, String asJson, Form akSender) Global Native
 String Function UnsignedId(Int aiId) Global Native
 {A form id as the contract writes it, unsigned: a 0xFF reference is negative
  in Papyrus.}
+
+; FERTILITY MODE'S STORAGE, READ BY PROPERTY NAME (1.13). Fertility Mode 3
+; Fixes and Updates ships its own _JSW_BB_Storage with properties missing or
+; typed differently from Fertility Mode Reloaded's, which is the one Kinship
+; compiles against. These read whichever is installed. Empty when the property
+; is missing; FmStrings gives a form array's names.
+Bool Function FmHas(String asProperty) Global Native
+Form[] Function FmForms(String asProperty) Global Native
+String[] Function FmStrings(String asProperty) Global Native
+
+; THE NAMING BOX ON KINSHIP'S MAGELIGHT PAGE (1.13). False when the page
+; cannot be shown (no Magelight, another mod's page has input, the page has not
+; loaded) and the caller asks Fertility Mode's UILib instead. The answer comes
+; back as SNKin_Bridge.ChildNamedStatic. Empty suggestions are ignored.
+Bool Function AskChildNameUI(Int aiIndex, String asWord, String asMother, String[] asSuggestions) Global Native

@@ -1,0 +1,305 @@
+#include "Ui.h"
+
+#include "PCH.h"
+
+#include "MagelightUI/MagelightUI_API.h"
+
+#include <nlohmann/json.hpp>
+
+#include <atomic>
+#include <filesystem>
+#include <mutex>
+
+// Ported from Relationships' native/src/MagelightHost.cpp. What carries over:
+//
+//  - Page calls arrive on Magelight's render thread inside the frame, where
+//    SKSE's AddTask can hang the game on VR. They are copied and handed to
+//    Magelight's PostGameTask, which runs them on the game thread.
+//  - Leaving UI mode does not hide a Magelight view, so UIModeExited for ours
+//    hides it, and a question still open is answered "not now".
+//  - The page path is absolute, from this DLL's own location, inside
+//    Data/Magelight/<modId>/ where Magelight pins the mod's file reads.
+namespace Kinship::Ui {
+
+    namespace {
+
+        namespace API = MAGELIGHT_API;
+
+        constexpr auto kModId = "snkinship";
+        constexpr auto kBridge = "SNKin_Bridge";
+        // 0.30.5, packed MAJOR*10000 + MINOR*100 + PATCH. PostGameTask needs 0.30.1.
+        constexpr std::uint32_t kMinHost = 3005;
+
+        const API::MagelightApi4* g_api = nullptr;
+        API::ModId                g_mod = 0;
+        std::atomic<API::ViewId>  g_view{ 0 };
+        std::atomic_bool          g_domReady{ false };
+
+        // The naming question on screen: its roster index, or -1. Game thread only.
+        std::int32_t g_asking = -1;
+
+        class NullCallback : public RE::BSScript::IStackCallbackFunctor {
+        public:
+            void operator()(RE::BSScript::Variable) override {}
+            bool CanSave() const override { return false; }
+            void SetObject(const RE::BSTSmartPointer<RE::BSScript::Object>&) override {}
+        };
+
+        void ChildNamed(std::int32_t a_index, const std::string& a_name, std::int32_t a_outcome) {
+            auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+            if (!vm) {
+                return;
+            }
+            auto callback = RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor>(new NullCallback());
+            auto args = RE::MakeFunctionArguments(std::int32_t(a_index), std::string(a_name), std::int32_t(a_outcome));
+            vm->DispatchStaticCall(kBridge, "ChildNamedStatic", args, callback);
+        }
+
+        std::string PagePath() {
+            // <Data>/SKSE/Plugins/SkyrimNetKinship.dll -> <Data>/Magelight/snkinship/index.html
+            wchar_t buffer[MAX_PATH]{};
+            const HMODULE self = GetModuleHandleW(L"SkyrimNetKinship.dll");
+            if (!self || GetModuleFileNameW(self, buffer, MAX_PATH) == 0) {
+                return {};
+            }
+            const auto data = std::filesystem::path(buffer).parent_path().parent_path().parent_path();
+            return (data / "Magelight" / kModId / "index.html").string();
+        }
+
+        bool HasFocus() { return g_api && g_mod && g_api->GetUIModeOwner() == g_mod; }
+
+        void Hide() {
+            if (!g_api || !g_view) {
+                return;
+            }
+            if (HasFocus()) {
+                g_api->ReleaseUIMode(g_mod);
+            }
+            g_api->ShowView(g_view, false);
+        }
+
+        bool Send(const nlohmann::json& a_message) {
+            if (!g_api || !g_view) {
+                return false;
+            }
+            // ASCII only, so nothing in a name can end the script early.
+            const auto text = a_message.dump(-1, ' ', true);
+            g_api->InteropCall(g_view, "snkinReceive", text.c_str());
+            return g_api->IsViewValid(g_view);
+        }
+
+        // --- page -> game ----------------------------------------------------
+
+        // window.snkinNamed('{"index":3,"name":"Sigrid"}') or '{"index":3,"skip":true}'.
+        void OnNamed(const std::string& a_text) {
+            const auto msg = nlohmann::json::parse(a_text, nullptr, false);
+            if (msg.is_discarded() || !msg.is_object()) {
+                SKSE::log::warn("Naming box: unreadable answer from the page");
+                return;
+            }
+            const auto index = msg.value("index", -1);
+            if (index < 0 || index != g_asking) {
+                return;  // a stale answer, for a question no longer on screen
+            }
+            g_asking = -1;
+            Hide();
+            if (msg.value("skip", false)) {
+                ChildNamed(index, "", 2);
+            } else {
+                ChildNamed(index, msg.value("name", std::string{}), 1);
+            }
+        }
+
+        struct Posted {
+            void (*fn)(const std::string&);
+            std::string text;
+        };
+
+        void RunPosted(void* a_user) {
+            std::unique_ptr<Posted> posted{ static_cast<Posted*>(a_user) };
+            posted->fn(posted->text);
+        }
+
+        void OnPageCall(API::ViewId, const char* a_argument, void* a_user) {
+            // RENDER THREAD, inside the frame. Copy, post, return.
+            auto* posted = new Posted{ reinterpret_cast<void (*)(const std::string&)>(a_user),
+                                       a_argument ? a_argument : "" };
+            if (g_api->PostGameTask(RunPosted, posted) != API::Result::Ok) {
+                delete posted;
+                SKSE::log::warn("Magelight refused to post a page event to the game thread; it was dropped");
+            }
+        }
+
+        // --- host events (game thread) ---------------------------------------
+
+        void OnEvent(const API::EventData* a_event, void*) {
+            if (!a_event) {
+                return;
+            }
+            switch (a_event->type) {
+            case API::Event::UIModeExited:
+                if (a_event->view == g_view && g_view) {
+                    g_api->ShowView(g_view, false);
+                    // Escape, a load or a fault closed it without an answer:
+                    // not a decline. The child keeps waiting for a name.
+                    if (g_asking >= 0) {
+                        const auto index = g_asking;
+                        g_asking = -1;
+                        ChildNamed(index, "", 0);
+                    }
+                }
+                break;
+            case API::Event::ViewLoadFailed:
+                SKSE::log::error("Magelight UI could not load Kinship's page: {}", a_event->detail ? a_event->detail : "");
+                break;
+            case API::Event::RenderDead:
+                SKSE::log::error("Magelight UI turned itself off after a render fault: no Kinship page this session");
+                break;
+            default:
+                break;
+            }
+        }
+
+        void OnDomReady(API::ViewId) {
+            // Inside the frame: a flag and a log line, nothing that posts.
+            g_domReady = true;
+            SKSE::log::info("Kinship page loaded (Magelight/{}/index.html)", kModId);
+        }
+
+        void OnLog(int a_level, const char* a_message, void*) {
+            const auto* text = a_message ? a_message : "";
+            if (a_level >= 2) {
+                SKSE::log::error("Magelight: {}", text);
+            } else if (a_level == 1) {
+                SKSE::log::warn("Magelight: {}", text);
+            } else {
+                SKSE::log::info("Magelight: {}", text);
+            }
+        }
+
+        bool Listen(const char* a_name, void (*a_fn)(const std::string&)) {
+            const auto r = g_api->RegisterJSListenerEx(g_view, a_name, OnPageCall, reinterpret_cast<void*>(a_fn));
+            if (r != API::Result::Ok) {
+                SKSE::log::error("Magelight UI refused listener {} (result {})", a_name, static_cast<int>(r));
+            }
+            return r == API::Result::Ok;
+        }
+
+        // Created at kDataLoaded when the renderer is up, else on first use:
+        // CreateViewEx answers NotReady before the renderer exists.
+        bool EnsureView() {
+            if (g_view) {
+                return true;
+            }
+            if (!g_api || !g_mod) {
+                return false;
+            }
+            const auto page = PagePath();
+            if (page.empty()) {
+                SKSE::log::error("Could not work out where Kinship's page is for Magelight UI");
+                return false;
+            }
+            API::ViewDesc view{};
+            view.size = sizeof(view);
+            view.name = "kinship";
+            view.htmlPath = page.c_str();
+            view.anchor = API::Anchor::TopLeft;
+            view.fullscreen = true;
+            view.clickThrough = false;
+            view.startVisible = false;
+            view.layer = API::Layer::Panel;
+            view.uiScale = 0.0f;
+            view.onDomReady = OnDomReady;
+            API::ViewId id = 0;
+            const auto r = g_api->CreateViewEx(g_mod, &view, &id);
+            if (r == API::Result::NotReady) {
+                return false;
+            }
+            if (r != API::Result::Ok || !id) {
+                SKSE::log::error("Magelight UI refused Kinship's view (result {}): {}", static_cast<int>(r),
+                                 g_api->GetLastErrorMessage(g_mod));
+                return false;
+            }
+            g_view = id;
+            Listen("snkinNamed", OnNamed);
+            return true;
+        }
+
+        bool AskChildNameNative(RE::StaticFunctionTag*, std::int32_t a_index, RE::BSFixedString a_word,
+                                RE::BSFixedString a_mother, std::vector<std::string> a_suggestions) {
+            // Papyrus cannot make an empty array, so "no suggestions" arrives as [""].
+            std::erase(a_suggestions, std::string{});
+            return AskChildName(a_index, a_word.c_str(), a_mother.c_str(), a_suggestions);
+        }
+    }
+
+    void Init() {
+        g_api = API::RequestApi4();
+        if (!g_api) {
+            SKSE::log::warn("Magelight UI is not installed: Kinship's naming box falls back to Fertility Mode's");
+            return;
+        }
+        if (g_api->hostVersionNumber < kMinHost) {
+            SKSE::log::warn("Magelight UI {} is older than Kinship needs (0.30.5)", g_api->hostVersion);
+            g_api = nullptr;
+            return;
+        }
+        API::ModDesc mod{};
+        mod.size = sizeof(mod);
+        mod.modId = kModId;
+        mod.displayName = "SkyrimNet Kinship";
+        mod.modVersion = 0;
+        mod.minHostVersion = kMinHost;
+        mod.callbackThread = API::CallbackThread::GameThread;
+        mod.onEvent = OnEvent;
+        mod.onLog = OnLog;
+        mod.user = nullptr;
+        mod.sessionName = nullptr;  // our own storage jar
+        if (const auto r = g_api->RegisterMod(&mod, &g_mod); r != API::Result::Ok) {
+            SKSE::log::error("Magelight UI refused to register Kinship (result {})", static_cast<int>(r));
+            g_api = nullptr;
+            g_mod = 0;
+            return;
+        }
+        SKSE::log::info("Magelight UI {}: Kinship registered", g_api->hostVersion);
+        EnsureView();
+    }
+
+    bool AskChildName(std::int32_t a_index, const std::string& a_word, const std::string& a_mother,
+                      const std::vector<std::string>& a_suggestions) {
+        if (!EnsureView() || !g_domReady) {
+            return false;
+        }
+        // NEVER STEAL FOCUS: another mod's page holding UI mode means not now.
+        if (g_api->GetUIModeOwner() != 0 && !HasFocus()) {
+            return false;
+        }
+        g_asking = a_index;
+        nlohmann::json msg{
+            { "type", "name" },
+            { "index", a_index },
+            { "word", a_word },
+            { "mother", a_mother },
+            { "suggestions", a_suggestions },
+        };
+        if (!Send(msg)) {
+            g_asking = -1;
+            return false;
+        }
+        g_api->ShowView(g_view, true);
+        if (const auto r = g_api->RequestUIMode(g_view, API::kUIModeFlagPause); r != API::Result::Ok) {
+            SKSE::log::warn("Magelight UI would not give the naming box input (result {}): {}", static_cast<int>(r),
+                            g_api->GetLastErrorMessage(g_mod));
+            g_api->ShowView(g_view, false);
+            g_asking = -1;
+            return false;
+        }
+        SKSE::log::info("Naming box open for {}'s {} (record {})", a_mother, a_word, a_index + 1);
+        return true;
+    }
+
+    void RegisterFunctions(RE::BSScript::IVirtualMachine* a_vm) {
+        a_vm->RegisterFunction("AskChildNameUI", "SNKin_Native", AskChildNameNative);
+        SKSE::log::info("Registered SNKin_Native.AskChildNameUI");
+    }
+}
