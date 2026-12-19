@@ -78,3 +78,12 @@ Bool Function NativeDecoratorsActive() Global Native
 Bool Function RefreshGrownBody(Actor akAdult) Global Native
 {Brings a placed adult in line with its record: its race, and a fresh head if
  it is drawn already.}
+
+; FERTILITY MODE'S STORAGE, READ BY PROPERTY NAME (1.12.2). Fertility Mode 3
+; Fixes and Updates ships its own _JSW_BB_Storage with properties missing or
+; typed differently from Fertility Mode Reloaded's, which is the one Kinship
+; compiles against. These read whichever is installed. Empty when the property
+; is missing; FmStrings gives a form array's names.
+Bool Function FmHas(String asProperty) Global Native
+Form[] Function FmForms(String asProperty) Global Native
+String[] Function FmStrings(String asProperty) Global Native
