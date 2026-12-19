@@ -5084,6 +5084,9 @@ Int Function BuildNamePool(String asMotherRace, String asFatherRace, Int aiSex) 
         size = AddPoolInto(asFatherRace + "." + sex)
         Diag(LOG_DEBUG(), "NamePool: +'" + asFatherRace + "." + sex + "' -> " + size)
     EndIf
+    ; How many names came from the parents' own races: the naming box draws
+    ; its suggestions from these first.
+    JsonUtil.SetIntValue(PoolScratch(), "featured", size)
     size = AddPoolInto(sex)
     Diag(LOG_DEBUG(), "NamePool: +'" + sex + "' -> " + size)
 
@@ -5141,6 +5144,12 @@ String[] Function RaceKeys() Global
     out[8] = "argonian"
     out[9] = "khajiit"
     Return out
+EndFunction
+
+Int Function NamePoolFeatured() Global
+    { How many names at the top of the last BuildNamePool came from the
+      parents' races. }
+    Return JsonUtil.GetIntValue(PoolScratch(), "featured", 0)
 EndFunction
 
 Bool Function NameFromList() Global
@@ -5262,29 +5271,37 @@ Function PromptPendingNames() Global
             ; twice - see BuildNamePool. Nothing reads NamePoolArray() until the
             ; count says there is something in it.
             Int poolN = 0
-            If NameFromList()
-                ; BOTH PARENTS' RACES, to order the list - it is no longer
-                ; filtered by either. Neither actor need be loaded; a race that
-                ; cannot be read just means that block does not come first.
-                Actor mother = Game.GetFormEx( \
-                    JsonUtil.GetIntValue(StoreFile(), "child." + i + ".motherId", 0)) as Actor
-                Actor father = Game.GetFormEx( \
-                    JsonUtil.GetIntValue(StoreFile(), "child." + i + ".fatherId", 0)) as Actor
-                poolN = BuildNamePool(RaceKey(mother), RaceKey(father), ChildSex(i))
-            EndIf
+            ; BOTH PARENTS' RACES, to order the list - it is no longer
+            ; filtered by either. Neither actor need be loaded; a race that
+            ; cannot be read just means that block does not come first.
+            Actor mother = Game.GetFormEx( \
+                JsonUtil.GetIntValue(StoreFile(), "child." + i + ".motherId", 0)) as Actor
+            Actor father = Game.GetFormEx( \
+                JsonUtil.GetIntValue(StoreFile(), "child." + i + ".fatherId", 0)) as Actor
             ; KINSHIP'S OWN BOX FIRST (1.13), on its Magelight page: typing in
             ; any language, VR, and no dependence on a fertility mod's UI. It
-            ; answers later, through ChildNamedStatic, so the lock stays held
-            ; and this returns; the answer asks for the next child.
+            ; offers both at once - a field to type in, a few suggestions from
+            ; the parents' races, and every name in the file to browse - so
+            ; kinNameFromList only decides what the fallback box below shows.
+            ; It answers later, through ChildNamedStatic, so the lock stays
+            ; held and this returns; the answer asks for the next child.
             If SKSE.GetPluginVersion("SkyrimNetKinship") >= 0
+                poolN = BuildNamePool(RaceKey(mother), RaceKey(father), ChildSex(i))
                 String[] offer = new String[1]
                 If poolN > 0
                     offer = NamePoolArray()
                 EndIf
                 SNKin_Native.SetUiTheme(UiTheme())
-                If SNKin_Native.AskChildNameUI(i, word, mum, offer)
+                If SNKin_Native.AskChildNameUI(i, word, mum, offer, NamePoolFeatured())
                     Return
                 EndIf
+            EndIf
+            If NameFromList()
+                If poolN <= 0
+                    poolN = BuildNamePool(RaceKey(mother), RaceKey(father), ChildSex(i))
+                EndIf
+            Else
+                poolN = 0
             EndIf
             If poolN > 0
                 given = SNKin_Picker.AskChildNameFromList(word, mum, NamePoolArray())

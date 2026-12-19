@@ -22,6 +22,7 @@
   document.body.appendChild(pick);
   window.snkinReceive(JSON.stringify({
     type: 'name', theme: 'hearth', index: 3, word: 'daughter', mother: 'Edippa',
-    suggestions: ['Astrid', 'Brenna', 'Freydis', 'Gerdur', 'Helga', 'Ingrid', 'Jorunn', 'Sigrid', 'Svana', 'Thora', 'Ysolda']
+    featured: 6,
+    names: ['Ingrid','Sigrid','Astrid','Freydis','Helga','Thora','Svana','Jorunn','Gerdur','Brenna','Aela','Hulda','Idgrod','Lydia','Mjoll','Olfina','Ysolda','Camilla','Adrianne','Carlotta','Elisif','Faida','Gemma','Jenassa','Lisette','Muiri','Nilsine','Saffir','Taarie','Ahlam','Kharjo','Shahvee','Brelyna','Faendal','Niruin','Ghorza','Lob','Mauhulakh','Sissel','Ri\'saad']
   }));
 }());

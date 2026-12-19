@@ -233,10 +233,11 @@ namespace Kinship::Ui {
         }
 
         bool AskChildNameNative(RE::StaticFunctionTag*, std::int32_t a_index, RE::BSFixedString a_word,
-                                RE::BSFixedString a_mother, std::vector<std::string> a_suggestions) {
-            // Papyrus cannot make an empty array, so "no suggestions" arrives as [""].
-            std::erase(a_suggestions, std::string{});
-            return AskChildName(a_index, a_word.c_str(), a_mother.c_str(), a_suggestions);
+                                RE::BSFixedString a_mother, std::vector<std::string> a_names,
+                                std::int32_t a_featured) {
+            // Papyrus cannot make an empty array, so "no names" arrives as [""].
+            std::erase(a_names, std::string{});
+            return AskChildName(a_index, a_word.c_str(), a_mother.c_str(), a_names, a_featured);
         }
 
         void SetUiThemeNative(RE::StaticFunctionTag*, RE::BSFixedString a_theme) {
@@ -287,7 +288,7 @@ namespace Kinship::Ui {
     }
 
     bool AskChildName(std::int32_t a_index, const std::string& a_word, const std::string& a_mother,
-                      const std::vector<std::string>& a_suggestions) {
+                      const std::vector<std::string>& a_names, std::int32_t a_featured) {
         if (!EnsureView() || !g_domReady) {
             return false;
         }
@@ -301,7 +302,8 @@ namespace Kinship::Ui {
             { "index", a_index },
             { "word", a_word },
             { "mother", a_mother },
-            { "suggestions", a_suggestions },
+            { "names", a_names },
+            { "featured", std::clamp<std::int32_t>(a_featured, 0, static_cast<std::int32_t>(a_names.size())) },
         };
         if (!Send(msg)) {
             g_asking = -1;

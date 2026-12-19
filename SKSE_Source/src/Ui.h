@@ -24,7 +24,7 @@ namespace Kinship::Ui {
     // outcome): 1 named, 2 the player chose a generated name, 0 the box closed
     // without an answer (asked again later).
     bool AskChildName(std::int32_t a_index, const std::string& a_word, const std::string& a_mother,
-                      const std::vector<std::string>& a_suggestions);
+                      const std::vector<std::string>& a_names, std::int32_t a_featured);
 
     void RegisterFunctions(RE::BSScript::IVirtualMachine* a_vm);
 }

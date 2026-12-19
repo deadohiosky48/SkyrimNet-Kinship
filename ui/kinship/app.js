@@ -6,8 +6,11 @@
 
      window.snkinReceive(json)
        {"type":"name", "index":3, "word":"son", "mother":"Edippa",
-        "suggestions":["Sigrid", ...]}
+        "names":["Sigrid", ...], "featured":16}
          Ask for a newborn's name. index is the roster index, echoed back.
+         names is every name in Kinship's names file not already in the
+         family, the parents' races first: the first `featured` of them. The
+         box suggests a few of those and lets the player browse all of them.
 
      Any message may carry "theme":"hearth" (or ember, dusk, frost, grove,
      vellum): the colour scheme from Kinship's kinTheme setting. theme.css
@@ -44,25 +47,74 @@
     el.hidden = !text;
   }
 
+  var SUGGEST = 8;
+  var suggested = [];   // this question's suggestions, drawn once per question
+  var browsing = false;
+
+  // A few names from the parents' races, drawn at random so the same eight
+  // are not offered for every child. All names when there is no race block.
+  function drawSuggestions(msg) {
+    var names = msg.names || [];
+    var pool = names.slice(0, msg.featured > 0 ? msg.featured : names.length);
+    for (var i = pool.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+    }
+    return pool.slice(0, SUGGEST);
+  }
+
+  function nameButton(cls, n) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = cls;
+    b.textContent = n;
+    b.title = n;
+    b.addEventListener('click', pick.bind(null, n));
+    return b;
+  }
+
   function renderSuggestions(filter) {
-    var list = (asking && asking.suggestions) || [];
-    var wrap = $('name-suggest-wrap');
-    var box = $('name-suggest');
+    var all = (asking && asking.names) || [];
     var f = (filter || '').trim().toLowerCase();
+    var box = $('name-suggest');
     box.textContent = '';
     var shown = 0;
-    for (var i = 0; i < list.length && shown < 60; i++) {
-      var n = list[i];
-      if (f && n.toLowerCase().indexOf(f) !== 0) { continue; }
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'chip';
-      b.textContent = n;
-      b.addEventListener('click', pick.bind(null, n));
-      box.appendChild(b);
+    // While typing, suggest from every name that starts that way.
+    var source = f ? all : suggested;
+    for (var i = 0; i < source.length && shown < SUGGEST; i++) {
+      if (f && source[i].toLowerCase().indexOf(f) !== 0) { continue; }
+      box.appendChild(nameButton('chip', source[i]));
       shown++;
     }
-    wrap.hidden = list.length === 0;
+    $('name-suggest-wrap').hidden = shown === 0;
+
+    // The whole list: everything containing what was typed, in file order.
+    var grid = $('name-all');
+    grid.textContent = '';
+    var matches = 0;
+    for (var k = 0; k < all.length; k++) {
+      if (f && all[k].toLowerCase().indexOf(f) < 0) { continue; }
+      matches++;
+      if (browsing) { grid.appendChild(nameButton('name-opt', all[k])); }
+    }
+    if (browsing && matches === 0) {
+      var none = document.createElement('div');
+      none.className = 'name-none';
+      none.textContent = 'No name in the list contains "' + filter.trim() + '". You can still use it.';
+      grid.appendChild(none);
+    }
+    $('name-all-wrap').hidden = all.length === 0;
+    $('name-all-toggle').textContent = browsing
+      ? 'Hide the list'
+      : (f ? 'Browse ' + matches + ' matching name' + (matches === 1 ? '' : 's') : 'Browse all ' + all.length + ' names');
+  }
+
+  function setBrowsing(on) {
+    browsing = on;
+    $('name-all').hidden = !on;
+    $('name-all-toggle').setAttribute('aria-expanded', on ? 'true' : 'false');
+    $('name-form').classList.toggle('browsing', on);
+    renderSuggestions($('name-input').value);
   }
 
   function pick(name) {
@@ -77,7 +129,8 @@
     $('name-sub').textContent = msg.mother ? msg.mother + ' has given birth to a ' + word + '.' : '';
     $('name-input').value = '';
     showError('');
-    renderSuggestions('');
+    suggested = drawSuggestions(msg);
+    setBrowsing(false);
     $('name-box').hidden = false;
     setTimeout(function () { $('name-input').focus(); }, 0);
   }
@@ -109,6 +162,7 @@
 
   $('name-form').addEventListener('submit', submit);
   $('name-skip').addEventListener('click', skip);
+  $('name-all-toggle').addEventListener('click', function () { setBrowsing(!browsing); });
   $('name-input').addEventListener('input', function () {
     showError('');
     renderSuggestions(this.value);

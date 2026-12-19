@@ -104,8 +104,9 @@ String[] Function FmStrings(String asProperty) Global Native
 ; THE NAMING BOX ON KINSHIP'S MAGELIGHT PAGE (1.13). False when the page
 ; cannot be shown (no Magelight, another mod's page has input, the page has not
 ; loaded) and the caller asks Fertility Mode's UILib instead. The answer comes
-; back as SNKin_Bridge.ChildNamedStatic. Empty suggestions are ignored.
-Bool Function AskChildNameUI(Int aiIndex, String asWord, String asMother, String[] asSuggestions) Global Native
+; back as SNKin_Bridge.ChildNamedStatic. asNames is every name to offer, the
+; first aiFeatured from the parents' races; empty entries are ignored.
+Bool Function AskChildNameUI(Int aiIndex, String asWord, String asMother, String[] asNames, Int aiFeatured) Global Native
 
 ; The colour scheme for Kinship's page, from kinTheme: Hearth, Ember, Dusk,
 ; Frost, Grove or Vellum, any case. Called before anything opens the page.
