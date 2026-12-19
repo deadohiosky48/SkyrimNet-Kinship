@@ -9,6 +9,10 @@
         "suggestions":["Sigrid", ...]}
          Ask for a newborn's name. index is the roster index, echoed back.
 
+     Any message may carry "theme":"hearth" (or ember, dusk, frost, grove,
+     vellum): the colour scheme from Kinship's kinTheme setting. theme.css
+     keys off <html data-theme>. Unknown names fall back to hearth.
+
    PAGE -> NATIVE  (registered by the DLL; the page only calls them)
 
      window.snkinNamed(json)
@@ -110,6 +114,16 @@
     renderSuggestions(this.value);
   });
 
+  // --- the colour scheme ---------------------------------------------------
+
+  var THEMES = ['hearth', 'ember', 'dusk', 'frost', 'grove', 'vellum'];
+
+  function applyTheme(name) {
+    var t = String(name || '').toLowerCase();
+    if (THEMES.indexOf(t) < 0) { t = 'hearth'; }
+    document.documentElement.setAttribute('data-theme', t);
+  }
+
   // --- from the game -------------------------------------------------------
 
   window.snkinReceive = function (text) {
@@ -118,6 +132,9 @@
       msg = typeof text === 'string' ? JSON.parse(text) : text;
     } catch (e) {
       return;
+    }
+    if (msg && msg.theme) {
+      applyTheme(msg.theme);
     }
     if (msg && msg.type === 'name') {
       openName(msg);

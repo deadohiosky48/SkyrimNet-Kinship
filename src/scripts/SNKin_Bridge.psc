@@ -117,6 +117,12 @@ Int Function HotkeyCode() Global
     Return SkyrimNetApi.GetConfigInt(CFG(), "kinHotkey", 10)
 EndFunction
 
+String Function UiTheme() Global
+    { Colour scheme for Kinship's Magelight page (1.13): Hearth, Ember, Dusk,
+      Frost, Grove or Vellum. Colours only; fonts and layout never change. }
+    Return SkyrimNetApi.GetConfigString(CFG(), "kinTheme", "Hearth")
+EndFunction
+
 Int Function HotkeyModifier() Global
     { Optional held modifier, Dynamic-Activation-Key style. Default 42, giving
       Left Shift + 9. 0 = none.
@@ -5275,6 +5281,7 @@ Function PromptPendingNames() Global
                 If poolN > 0
                     offer = NamePoolArray()
                 EndIf
+                SNKin_Native.SetUiTheme(UiTheme())
                 If SNKin_Native.AskChildNameUI(i, word, mum, offer)
                     Return
                 EndIf

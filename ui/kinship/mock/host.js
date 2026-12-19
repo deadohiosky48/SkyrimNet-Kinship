@@ -12,8 +12,16 @@
   strip.style.cssText = 'position:fixed;top:0;left:0;right:0;padding:4px 8px;background:#7a1f1f;color:#fff;font:12px sans-serif;z-index:9';
   strip.textContent = 'MOCK HOST';
   document.body.appendChild(strip);
+  // Theme picker, as the game would send it in any message.
+  var pick = document.createElement('select');
+  pick.style.cssText = 'position:fixed;top:2px;right:8px;z-index:10;font:12px sans-serif';
+  ['hearth', 'ember', 'dusk', 'frost', 'grove', 'vellum'].forEach(function (t) {
+    var o = document.createElement('option'); o.textContent = t; pick.appendChild(o);
+  });
+  pick.addEventListener('change', function () { window.snkinReceive(JSON.stringify({ type: 'theme', theme: pick.value })); });
+  document.body.appendChild(pick);
   window.snkinReceive(JSON.stringify({
-    type: 'name', index: 3, word: 'daughter', mother: 'Edippa',
+    type: 'name', theme: 'hearth', index: 3, word: 'daughter', mother: 'Edippa',
     suggestions: ['Astrid', 'Brenna', 'Freydis', 'Gerdur', 'Helga', 'Ingrid', 'Jorunn', 'Sigrid', 'Svana', 'Thora', 'Ysolda']
   }));
 }());

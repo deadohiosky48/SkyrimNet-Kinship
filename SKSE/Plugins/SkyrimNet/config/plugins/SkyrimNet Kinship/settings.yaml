@@ -120,5 +120,6 @@ kinScaleAdolescent: 1.25
 # Not LAlt+K: K is taken, and Alt is not honoured by whatever holds it.
 kinHotkey: 10
 kinHotkeyModifier: 42
+kinTheme: Hearth
 kinLogLevel: 3
 kinNotify: false

@@ -4,20 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kinship</title>
+<link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <!-- Everything here is local: Magelight serves the page from
-     Data/Magelight/snkinship/ with no network. No CDN, no web font. -->
+     Data/Magelight/snkinship/ with no network. No CDN; the fonts are in fonts/. -->
 
 <!-- THE NAMING BOX. A child Kinship has just recorded needs a name. -->
 <div class="scrim" id="name-box" hidden>
   <form class="dialog" id="name-form" autocomplete="off">
     <h1 class="dialog-title" id="name-title">Name your child</h1>
+    <img class="dialog-flourish" src="img/flourish.png" alt="">
     <p class="dialog-sub" id="name-sub"></p>
     <label class="field">
       <span class="field-label">Name</span>
-      <input type="text" id="name-input" maxlength="40" spellcheck="false">
+      <input class="input input-lg" type="text" id="name-input" maxlength="40" spellcheck="false">
     </label>
     <p class="field-error" id="name-error" role="alert" hidden></p>
     <div class="suggest" id="name-suggest-wrap" hidden>
@@ -25,8 +27,8 @@
       <div class="chips" id="name-suggest"></div>
     </div>
     <div class="dialog-buttons">
-      <button type="button" class="btn btn-quiet" id="name-skip" title="Kinship gives the child a placeholder name, which you can change in Kinship's menu later">Choose later</button>
-      <button type="submit" class="btn btn-accent" id="name-ok">Name</button>
+      <button type="button" class="btn btn-quiet" id="name-skip" title="Kinship gives the child a placeholder name, which you can change in Kinship's window later">Choose later</button>
+      <button type="submit" class="btn btn-primary" id="name-ok">Name</button>
     </div>
   </form>
 </div>

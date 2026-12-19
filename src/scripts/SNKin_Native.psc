@@ -106,3 +106,7 @@ String[] Function FmStrings(String asProperty) Global Native
 ; loaded) and the caller asks Fertility Mode's UILib instead. The answer comes
 ; back as SNKin_Bridge.ChildNamedStatic. Empty suggestions are ignored.
 Bool Function AskChildNameUI(Int aiIndex, String asWord, String asMother, String[] asSuggestions) Global Native
+
+; The colour scheme for Kinship's page, from kinTheme: Hearth, Ember, Dusk,
+; Frost, Grove or Vellum, any case. Called before anything opens the page.
+Function SetUiTheme(String asTheme) Global Native

@@ -239,11 +239,16 @@ try {
     $page = Join-Path $repo 'ui\kinship'
     $pageOut = Join-Path $stage 'Magelight\snkinship'
     New-Item -ItemType Directory -Force -Path $pageOut | Out-Null
+    # The page and its img\ and fonts\ folders; mock\ and anything else stay out.
     Get-ChildItem $page -File | Copy-Item -Destination $pageOut
+    foreach ($sub in 'img', 'fonts') {
+        $from = Join-Path $page $sub
+        if (Test-Path $from) { Copy-Item $from -Destination $pageOut -Recurse -Force }
+    }
     if (Get-ChildItem $pageOut -Recurse | Where-Object { $_.FullName -match '\\mock(\\|$)' }) {
         throw "The page's mock host was staged; it must not ship"
     }
-    $pageNote = "$((Get-ChildItem $pageOut -File).Count) file(s)"
+    $pageNote = "$((Get-ChildItem $pageOut -File -Recurse).Count) file(s)"
 
     # --- 3c. refuse to ship the builder's directory layout quietly ----------
     # __FILE__ and std::source_location bake ABSOLUTE source paths into the DLL.

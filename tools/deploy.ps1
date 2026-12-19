@@ -181,7 +181,11 @@ if (-not $PromptsOnly) {
     $pageDest = Join-Path $data 'Magelight\snkinship'
     New-Item -ItemType Directory -Force -Path $pageDest | Out-Null
     Get-ChildItem (Join-Path $repo 'ui\kinship') -File | Copy-Item -Destination $pageDest -Force
-    Write-Host "  ok    Magelight page ($((Get-ChildItem $pageDest -File).Count) files)"
+    foreach ($sub in 'img', 'fonts') {
+        $from = Join-Path $repo "ui\kinship\$sub"
+        if (Test-Path $from) { Copy-Item $from -Destination $pageDest -Recurse -Force }
+    }
+    Write-Host "  ok    Magelight page ($((Get-ChildItem $pageDest -File -Recurse).Count) files)"
 
     Write-Host "`n  NOTE: scripts changed - a FULL GAME RESTART is required." -ForegroundColor Yellow
     Write-Host "        Reloading a save reuses cached scripts and runs the old code." -ForegroundColor Yellow

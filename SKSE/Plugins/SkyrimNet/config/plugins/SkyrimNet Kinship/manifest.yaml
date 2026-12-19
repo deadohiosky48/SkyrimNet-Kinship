@@ -187,6 +187,20 @@ schema:
       max: 255
       category: "Assigning Parents"
 
+    - name: "Theme"
+      path: "kinTheme"
+      type: "string"
+      description: "Colours of Kinship's window and naming box. The same choice is in the window's own settings. Hearth is warm charcoal and brass, Ember umber and copper, Dusk plum and rose, Frost slate and ice blue, Grove near-black and sage, Vellum a light ivory page. Default: Hearth."
+      defaultValue: "Hearth"
+      options:
+        - Hearth
+        - Ember
+        - Dusk
+        - Frost
+        - Grove
+        - Vellum
+      category: "General"
+
     - name: "Log Level"
       path: "kinLogLevel"
       type: "int"

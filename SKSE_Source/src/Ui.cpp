@@ -6,7 +6,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <filesystem>
 #include <mutex>
 
@@ -37,6 +39,10 @@ namespace Kinship::Ui {
 
         // The naming question on screen: its roster index, or -1. Game thread only.
         std::int32_t g_asking = -1;
+
+        // The colour scheme from kinTheme, lower case. Papyrus sets it before
+        // anything opens the page, and every message carries it. Game thread.
+        std::string g_theme = "hearth";
 
         class NullCallback : public RE::BSScript::IStackCallbackFunctor {
         public:
@@ -78,10 +84,11 @@ namespace Kinship::Ui {
             g_api->ShowView(g_view, false);
         }
 
-        bool Send(const nlohmann::json& a_message) {
+        bool Send(nlohmann::json a_message) {
             if (!g_api || !g_view) {
                 return false;
             }
+            a_message["theme"] = g_theme;
             // ASCII only, so nothing in a name can end the script early.
             const auto text = a_message.dump(-1, ' ', true);
             g_api->InteropCall(g_view, "snkinReceive", text.c_str());
@@ -231,6 +238,20 @@ namespace Kinship::Ui {
             std::erase(a_suggestions, std::string{});
             return AskChildName(a_index, a_word.c_str(), a_mother.c_str(), a_suggestions);
         }
+
+        void SetUiThemeNative(RE::StaticFunctionTag*, RE::BSFixedString a_theme) {
+            std::string theme = a_theme.c_str();
+            std::ranges::transform(theme, theme.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (theme.empty()) {
+                theme = "hearth";
+            }
+            if (theme != g_theme) {
+                g_theme = theme;
+                if (g_domReady) {
+                    Send({ { "type", "theme" } });
+                }
+            }
+        }
     }
 
     void Init() {
@@ -300,6 +321,7 @@ namespace Kinship::Ui {
 
     void RegisterFunctions(RE::BSScript::IVirtualMachine* a_vm) {
         a_vm->RegisterFunction("AskChildNameUI", "SNKin_Native", AskChildNameNative);
-        SKSE::log::info("Registered SNKin_Native.AskChildNameUI");
+        a_vm->RegisterFunction("SetUiTheme", "SNKin_Native", SetUiThemeNative);
+        SKSE::log::info("Registered SNKin_Native.AskChildNameUI, SetUiTheme");
     }
 }
