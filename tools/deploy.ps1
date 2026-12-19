@@ -181,7 +181,7 @@ if (-not $PromptsOnly) {
     $pageDest = Join-Path $data 'Magelight\snkinship'
     New-Item -ItemType Directory -Force -Path $pageDest | Out-Null
     Get-ChildItem (Join-Path $repo 'ui\kinship') -File | Copy-Item -Destination $pageDest -Force
-    foreach ($sub in 'img', 'fonts') {
+    foreach ($sub in 'img', 'typefaces') {
         $from = Join-Path $repo "ui\kinship\$sub"
         if (Test-Path $from) { Copy-Item $from -Destination $pageDest -Recurse -Force }
     }

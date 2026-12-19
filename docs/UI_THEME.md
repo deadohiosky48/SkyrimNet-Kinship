@@ -15,7 +15,7 @@ unchanged, along with the fonts and the rules below.
 | Corners | `--radius` 8px for windows and cards, `--radius-sm` 5px for controls, pills fully round |
 | Logo | the mod's emblem, its wordmark and a tag line, `--logo-h` 5rem, no glow |
 
-The fonts ship in the page's `fonts/` folder with their licence files. Magelight
+The fonts ship in the page's `typefaces/` folder (not `fonts/`: Vortex mistakes that name for a game Data folder) with their licence files. Magelight
 pages have no network, so nothing loads from the web.
 
 ## Themes: colours only

@@ -239,9 +239,9 @@ try {
     $page = Join-Path $repo 'ui\kinship'
     $pageOut = Join-Path $stage 'Magelight\snkinship'
     New-Item -ItemType Directory -Force -Path $pageOut | Out-Null
-    # The page and its img\ and fonts\ folders; mock\ and anything else stay out.
+    # The page and its img\ and typefaces\ folders (never a folder named like a game Data folder - fonts, textures, scripts... - or Vortex installs from above it); mock\ and anything else stay out.
     Get-ChildItem $page -File | Copy-Item -Destination $pageOut
-    foreach ($sub in 'img', 'fonts') {
+    foreach ($sub in 'img', 'typefaces') {
         $from = Join-Path $page $sub
         if (Test-Path $from) { Copy-Item $from -Destination $pageOut -Recurse -Force }
     }

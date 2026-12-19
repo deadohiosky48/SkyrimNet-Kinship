@@ -13,17 +13,20 @@
 
    Ultralight renders this: flexbox, grid and custom properties are fine; no
    :has(), no backdrop-filter. Everything is local - Magelight serves the
-   page with no network, so the fonts ship in fonts/ with their licences. */
+   page with no network, so the fonts ship in typefaces/ with their licences.
+   NOT fonts/: Vortex reads a folder of that name as one of the game's Data
+   folders and installs from the folder above it, which dropped the whole
+   page out of Magelight/snkinship/ (1.13.0-dev5). */
 
 @font-face {
   font-family: "Fraunces";
-  src: url("fonts/Fraunces.ttf") format("truetype");
+  src: url("typefaces/Fraunces.ttf") format("truetype");
   font-weight: 100 900;
   font-style: normal;
 }
 @font-face {
   font-family: "Inter";
-  src: url("fonts/Inter.ttf") format("truetype");
+  src: url("typefaces/Inter.ttf") format("truetype");
   font-weight: 100 900;
   font-style: normal;
 }
