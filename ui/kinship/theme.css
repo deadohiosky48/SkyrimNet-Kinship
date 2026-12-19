@@ -53,6 +53,9 @@
   --logo-h: 5rem;
   --shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.55);
 
+  /* 16px at 1080 lines and Size 100%. app.js scales it with the screen's
+     height and the player's Size setting, and everything else is in rem, so
+     the whole page follows. */
   font-size: 16px;
 }
 
@@ -129,7 +132,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 .window {
   position: relative; display: flex; flex-direction: column;
-  width: min(1180px, 94vw); height: min(760px, 88vh);
+  width: min(73.75rem, 96vw); height: min(47.5rem, 92vh);
   background: linear-gradient(var(--panel), var(--panel-2));
   border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
   overflow: hidden;

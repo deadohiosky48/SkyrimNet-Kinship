@@ -117,6 +117,9 @@
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
 }
 .settings h3 { font-size: var(--fs-lg); margin-bottom: var(--space-3); }
+.size-label { display: flex; justify-content: space-between; margin-top: var(--space-4); }
+.size-range { width: 100%; margin: var(--space-2) 0 var(--space-1); accent-color: var(--accent); }
+.size-ends { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-xs); color: var(--faint); }
 .swatches { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-2); }
 .swatch { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2); cursor: pointer; text-align: left; color: var(--text); background: none; border: 1px solid transparent; border-radius: var(--radius-sm); }
 .swatch:hover { background: var(--surface); }

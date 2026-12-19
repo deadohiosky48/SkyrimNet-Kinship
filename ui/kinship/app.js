@@ -181,6 +181,26 @@
     document.documentElement.setAttribute('data-theme', t);
   }
 
+  // --- the size ------------------------------------------------------------
+  //
+  // The page is designed at 1080 lines. Its root font size follows the screen's
+  // height (a 2160-line screen gets twice the size) times the player's Size
+  // setting, 70 to 160 per cent; theme.css sizes everything in rem.
+
+  var userScale = 1;
+
+  function applyScale(s) {
+    if (typeof s === 'number' && isFinite(s)) {
+      userScale = Math.min(1.6, Math.max(0.7, s));
+    }
+    var screen = Math.min(3, Math.max(0.75, (window.innerHeight || 1080) / 1080));
+    document.documentElement.style.fontSize = (16 * screen * userScale).toFixed(2) + 'px';
+  }
+  window.snkinScale = function () { return userScale; };
+  window.snkinApplyScale = applyScale;
+  window.addEventListener('resize', function () { applyScale(); });
+  applyScale();
+
   // --- from the game -------------------------------------------------------
 
   window.snkinReceive = function (text) {
@@ -192,6 +212,9 @@
     }
     if (msg && msg.theme) {
       applyTheme(msg.theme);
+    }
+    if (msg && typeof msg.scale === 'number') {
+      applyScale(msg.scale);
     }
     if (msg && msg.type === 'snapshot' && window.snkinMain) {
       window.snkinMain.receive(msg);

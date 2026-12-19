@@ -50,6 +50,9 @@ namespace Kinship::Ui {
         // every save alike - it is a preference, not part of a playthrough.
         // Game thread.
         std::string g_theme = "hearth";
+        // The window's Size setting, 0.7 to 1.6, kept beside the theme. The page
+        // multiplies it by the screen's height over 1080.
+        double g_scale = 1.0;
         constexpr auto kThemeFile = "Data/SKSE/Plugins/StorageUtilData/SNKin_UI.json";
 
         void LoadTheme() {
@@ -61,6 +64,9 @@ namespace Kinship::Ui {
             if (j.is_object() && j.contains("theme") && j["theme"].is_string() && !j["theme"].get<std::string>().empty()) {
                 g_theme = j["theme"].get<std::string>();
             }
+            if (j.is_object() && j.contains("scale") && j["scale"].is_number()) {
+                g_scale = std::clamp(j["scale"].get<double>(), 0.7, 1.6);
+            }
         }
 
         void SaveTheme() {
@@ -71,7 +77,7 @@ namespace Kinship::Ui {
                 SKSE::log::warn("Kinship window: could not save the theme to {}", kThemeFile);
                 return;
             }
-            out << nlohmann::json{ { "theme", g_theme } }.dump();
+            out << nlohmann::json{ { "theme", g_theme }, { "scale", g_scale } }.dump();
         }
 
         // The Kinship window is open. Game thread.
@@ -122,6 +128,7 @@ namespace Kinship::Ui {
                 return false;
             }
             a_message["theme"] = g_theme;
+            a_message["scale"] = g_scale;
             // ASCII only, so nothing in a name can end the script early.
             const auto text = a_message.dump(-1, ' ', true);
             g_api->InteropCall(g_view, "snkinReceive", text.c_str());
@@ -194,6 +201,12 @@ namespace Kinship::Ui {
                 }
                 g_theme = theme;
                 Send({ { "type", "theme" } });
+                SaveTheme();
+                return;
+            }
+            if (msg.value("do", std::string{}) == "scale") {
+                const auto scale = msg.value("scale", 1.0);
+                g_scale = std::clamp(scale, 0.7, 1.6);
                 SaveTheme();
                 return;
             }

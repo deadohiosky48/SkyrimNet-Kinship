@@ -75,6 +75,8 @@
         // the DLL echoes the theme back
         window.snkinReceive(JSON.stringify({ type: 'theme', theme: r.theme }));
         return;
+      } else if (r.do === 'scale') {
+        return;
       }
       changed = true;
     }, 400);

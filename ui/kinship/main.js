@@ -704,7 +704,20 @@
     $('settings').hidden = !open;
     $('settings-btn').classList.toggle('on', open);
     $('settings-btn').setAttribute('aria-expanded', open ? 'true' : 'false');
-    if (open) { renderSwatches(); }
+    if (open) { renderSwatches(); showSize(Math.round(window.snkinScale() * 100)); }
+  }
+
+  // The Size slider. The label follows the drag; the page is rescaled when the
+  // slider is let go, because rescaling under the pointer moves the slider too.
+  function showSize(pct) {
+    $('size-range').value = String(pct);
+    $('size-value').textContent = pct + '%';
+  }
+
+  function setSize(pct) {
+    showSize(pct);
+    window.snkinApplyScale(pct / 100);
+    call('snkinAction', { do: 'scale', scale: pct / 100 });
   }
 
   // --- drawing and the game ------------------------------------------------
@@ -780,6 +793,9 @@
     renderSwatches();
     call('snkinAction', { do: 'theme', theme: id });
   });
+  $('size-range').addEventListener('input', function () { $('size-value').textContent = this.value + '%'; });
+  $('size-range').addEventListener('change', function () { setSize(parseInt(this.value, 10)); });
+  $('size-reset').addEventListener('click', function () { setSize(100); });
   $('close-btn').addEventListener('click', close);
   $('target').addEventListener('click', onTarget);
   $('list').addEventListener('click', function (ev) {
