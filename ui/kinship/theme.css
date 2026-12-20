@@ -116,6 +116,27 @@
   --shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.4);
 }
 
+/* --- Relationships' colours: what a bond IS -------------------------------
+   Relationships colours a bond's track, its state and how far ill will has
+   gone. These are MEANING, like --danger and --ok, never decoration, and
+   Kinship does not use them. The dark themes share one set: they are
+   mid-tone, so they read on every dark panel. Vellum, the light theme, has
+   its own, darker set. A new theme sets them too only if it is light. */
+:root {
+  --track-platonic: #72b6cb; --track-romantic: #e68da2;
+  --state-foreclosed: #9097a1; --state-unexamined: #b9b09c; --state-platonic: #8fc3a8;
+  --state-interested: #e5b65e; --state-courting: #e68da2; --state-declined: #ad93d6;
+  --state-ended: #8190aa;
+  --ill-1: #c9a46a; --ill-2: #d97a52; --ill-3: #d04848;
+}
+[data-theme="vellum"] {
+  --track-platonic: #2f6f86; --track-romantic: #a3405a;
+  --state-foreclosed: #6b7078; --state-unexamined: #7a6f58; --state-platonic: #3d7a5c;
+  --state-interested: #8a6414; --state-courting: #a3405a; --state-declined: #6a4f9a;
+  --state-ended: #4f5d78;
+  --ill-1: #8a6a2e; --ill-2: #a4502c; --ill-3: #a32f2f;
+}
+
 /* --- base ------------------------------------------------------------------- */
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: transparent; color: var(--text); font-family: var(--font-body); font-size: var(--fs-md); }

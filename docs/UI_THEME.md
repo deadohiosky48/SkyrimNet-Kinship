@@ -40,6 +40,11 @@ The colour tokens are `--scrim`, `--panel`, `--panel-2`, `--surface`,
 `--accent-ink`, `--accent-soft`, `--danger` and `--ok`. To add a theme, add one
 more block that sets all of them, in both mods.
 
+Relationships adds colours that mean what a bond is: `--track-platonic`,
+`--track-romantic`, `--state-*` for its seven states and `--ill-1`…`--ill-3`
+for ill will. Like `--danger`, they are meaning, never decoration. The dark
+themes share one set and Vellum has its own; a new light theme sets them too.
+
 ## Rules for the pages
 
 1. **No colour literals** outside `theme.css`. A page's own stylesheet only
