@@ -22,6 +22,9 @@
 /* --- the Kinship window ----------------------------------------------------- */
 .faint { color: var(--faint); }
 .search { width: 13rem; padding: 0.4rem 0.7rem; }
+/* Room above and below the logo: theme.css pulls the wordmark in by a
+   negative margin, and here it keeps its full height, as in Relationships. */
+.brand-word { margin: 0; }
 .window-head .tabs { margin-left: var(--space-3); }
 
 .target {
