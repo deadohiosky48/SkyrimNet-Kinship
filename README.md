@@ -22,7 +22,7 @@ Female NG**, and with adopted children whether or not you use a fertility mod.
 - **Never guesses a mother.** If Kinship can't tell for certain who gave birth,
   it leaves the mother blank rather than risk naming the wrong woman. The child
   then speaks as someone who hasn't been told, not as someone with no mother,
-  and you can fill her in from the F1 panel.
+  and you can fill her in from the Kinship window.
 - **Gives SkyrimNet the family.** A child's bio says who their parents are; a
   parent's bio lists their children.
 - **Reaches the wider family.** Your child's other parent comes with their own
@@ -31,6 +31,37 @@ Female NG**, and with adopted children whether or not you use a fertility mod.
   brother Clinton knows he's her uncle, and your daughter knows all of them.
   Grandparents, great-grandparents, aunts, uncles and cousins, as far as the
   game's own family records go.
+
+---
+
+## The Kinship window
+
+Press **Left Shift + 9** to see your whole family in one place.
+
+- **Children:** everyone on the roster, with a search box. Change a child's
+  name, parents or stage, bring them to you, send them home, set their home
+  where you're standing, or give a body to a child Fertility Mode named but
+  never spawned.
+- **Needs attention:** children with more than one possible mother, newborns
+  waiting for a name, and records from a later save than the one you loaded.
+- **Records:** take in a child, add one by hand, restore a forgotten record,
+  send everyone home, repair records after a load order change, or start over.
+- **Whoever you're looking at** when you open it appears at the top, ready to be
+  made a parent, taken in, or shown.
+- **⚙ Settings:** six colour themes and a **Size** slider. The window already
+  scales with your screen.
+
+To change the key, open Kinship's settings in SkyrimNet and look under
+**Kinship Window**: click the hotkey box, press a key, and pick the key to hold
+with it. The new key works a few seconds after you save.
+
+**Naming a newborn:** a box opens when Kinship has a birth to name. Type a name,
+pick one from the parents' races, or browse every name by race. This needs
+*Take Fertility Mode's Baby Item*, below; without it, Fertility Mode asks.
+
+**Updating from 1.12 or earlier?** The window replaces both the F1 panel and the
+old hotkey menu. If you had changed the hotkey, it goes back to Left Shift + 9
+and you'll need to set it again.
 
 ---
 
@@ -86,29 +117,24 @@ A child you adopted, through Hearthfire or any adoption mod, can join the
 family like any other: parents in their bio and a life stage that advances. So
 can a custom NPC who is your own child by birth.
 
-Look at them, open the **F1 panel** → *Add a child who already exists*, choose
-**I took them in** or **I'm their birth parent**, then **Add \<name\> as my
-child**. They start at **child** and age from there, and grow up like any other
-child when they reach adult.
+Look at them, press **Left Shift + 9** and choose **Take them in…**. Say whether
+you took them in or are their birth parent, then choose **Take in \<name\>**.
+They start at **child** and age from there, and grow up like any other child
+when they reach adult.
 
 If the game itself names one of their parents (Mila Valentia is Carlotta's
 daughter), Kinship records that parent on the other side from you, as a birth
-parent. For a child added before 1.12.1, **Edit** their row and the empty
-parent slot offers **Use \<name\>** when the game knows who it is.
+parent. For a child added before 1.12.1, pick them under **Children** and the
+empty parent slot offers **Use \<name\>** when the game knows who it is.
 
 **Birth or adoptive is set for each parent.** A child can be yours by birth and
 taken in by your spouse, or the other way round, and each bio says so: the
-child's, and each parent's. Change it from the panel with **Edit** on their row,
-under each parent's name.
+child's, and each parent's. Change it in the window, beside each parent's name.
 
 Children **Hearthfire** adopted stay children: Hearthfire's family life is
 built around them, so Kinship leaves them to it. Their bio still treats them as
 grown once they reach adult. The same goes for a child some other quest is
 still using; they grow up once that quest lets them go.
-
-The Kinship hotkey (**Left Shift + 9**) offers the same thing as its last
-entry, but that menu needs **Fertility Mode** installed. Without it, the hotkey
-says so and points you to the panel.
 
 *Send home* and *Set home here* work as for any other child. If an adopted
 child keeps walking back somewhere else, the mod that adopted them is moving
@@ -125,22 +151,18 @@ as their father, or as their mother if your character is female. Their other
 parent can't be recovered, because Fertility Mode never kept that link, so set
 them yourself:
 
-- **F1 panel:** pick the child and set their mother, father, name or stage,
-  and whether each parent is a birth or an adoptive parent. Your own character
-  can be either parent: if they aren't in the list, type `14` in the FormID box
-  beside it.
-- **Hotkey (Left Shift + 9):** look at the mother, press the hotkey, choose
-  *Assign the person under my crosshair*, then pick her child. The hotkey menu
-  needs Fertility Mode.
+- **Look at the parent**, press **Left Shift + 9**, choose **Make them a
+  parent…**, then pick the child.
+- **Or pick the child** under **Children** and set their mother and father from
+  the list, and whether each is a birth or an adoptive parent. Your own character
+  can be either: if they aren't in the list, type `14` as the FormID. Then
+  **Save changes**.
 
-The panel can also give a body to a child Fertility Mode named but never
-spawned.
+**Forgot a child by mistake?** Forgotten children are listed under **Records**,
+each with a **Restore** button. Restoring brings the child back; set their
+parents again afterwards.
 
-**Forgot a child by mistake?** Forgotten records are listed at the bottom of
-the panel under *Forgotten records*, each with a **Restore** button. Restoring
-brings the child back; set their parents again afterwards.
-
-**Want to start over?** Panel → *Start over* → **Erase all Kinship records**
+**Want to start over?** **Records** → *Start over*
 clears every record for that playthrough and keeps a copy beside them. Save
 your game afterwards. Deleting Kinship's JSON file by hand does *not* reset
 anything: each save carries its own copy of the records and puts it back when
@@ -168,8 +190,8 @@ make with it does.
 | **SKSE64** | required |
 | **PapyrusUtil SE** | required |
 | **SkyrimNet** | required in practice; this mod exists to feed it. 1.3.1 or newer lets a grown child keep their childhood memories |
-| **A fertility mod** | optional — **Fertility Mode Reloaded**, **Fertility Mode v3** or **Beeing Female NG**, for recording births. Without one, adopted children, life stages, growing up, homes and the panel all still work |
-| **SKSE Menu Framework** | optional — for the F1 panel. Without it the hotkey menu still works |
+| **Magelight UI** | required for the Kinship window and naming box, 0.30.5 or newer. SkyrimNet uses it too, so you probably have it |
+| **A fertility mod** | optional — **Fertility Mode Reloaded**, **Fertility Mode v3** or **Beeing Female NG**, for recording births. Without one, adopted children, life stages, growing up, homes and the Kinship window all still work |
 
 ---
 

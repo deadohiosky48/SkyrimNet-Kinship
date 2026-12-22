@@ -12,9 +12,8 @@ namespace Kinship::UiMain {
 
     namespace {
 
-        // OUR OWN COPY OF THE STORE. Store's shared lists belong to the F1
-        // panel, which rereads them on the render thread; this runs on the
-        // game thread. Same reason Api.cpp keeps its own.
+        // OUR OWN COPY OF THE STORE, read and used on the game thread. The
+        // read API (Api.cpp) keeps another, for whichever thread asks it.
         struct Cache {
             std::vector<Store::Child> children;
             std::vector<Store::Child> forgotten;
@@ -174,7 +173,7 @@ namespace Kinship::UiMain {
             return it != a_j.end() && it->is_string() ? it->get<std::string>() : std::string{};
         }
 
-        // The F1 panel's Save, field for field: only what changed is sent, the
+        // Save changes: only what changed is sent, the
         // parents in one dispatch, the stage only on a real change (sending it
         // back restarts the stage clock), and the rename LAST because every
         // other call finds the child by name.

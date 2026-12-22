@@ -18,7 +18,7 @@
 // because its state lives in the co-save.
 //
 // The file stays the working copy, so the script's every read and write and
-// the panel's reader are untouched. The save holds the copy that counts: it is
+// the window's reader are untouched. The save holds the copy that counts: it is
 // taken on every save and written back while that save loads, before any
 // script runs. The script then drops JsonUtil's cached copy of the file from
 // the last session (SNKin_Bridge.TakeSavedStore).
@@ -33,7 +33,7 @@ namespace Kinship::SaveCopy {
         std::string g_restored;  // JsonUtil name put back by the last load, "" if none
 
         // WHICH STORE BELONGS TO THE GAME THAT IS LOADED, "" until something
-        // says. Not the pointer file the panel follows: the script rewrites
+        // says. Not the pointer file the window follows: the script rewrites
         // that a moment after a load, so a save made in that moment, after
         // switching characters, would have carried the other character's
         // records. This is set only by this game's own load (the record it

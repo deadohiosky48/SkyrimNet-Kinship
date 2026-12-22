@@ -10,19 +10,11 @@
 namespace Kinship::Store {
 
     namespace {
-        std::vector<Child> g_children;
-        std::vector<Child> g_forgotten;
-        std::vector<Person> g_people;
-        int g_schema = 0;
-        bool g_loaded = false;
-        std::string g_error;
-        std::filesystem::file_time_type g_stamp{};
-
         // JSONUTIL LOWERCASES EVERY KEY IT WRITES. "child.7.motherId" is stored
         // as "child.7.motherid", and nlohmann's find() is case-sensitive, so
         // looking up the camelCase form silently returns the fallback.
         //
-        // That is not hypothetical: it is why the panel's first outing showed
+        // That is not hypothetical: it is why the window's first outing showed
         // buttons labelled "(unnamed)" and treated every child as having no
         // mother - candidateNames and motherId both missed, while the
         // all-lowercase keys like "name" and "mother" happened to work. Fold
@@ -121,7 +113,7 @@ namespace Kinship::Store {
                     }
                 }
             } catch (...) {
-                // Fall through: a malformed pointer must not take the panel
+                // Fall through: a malformed pointer must not take the window
                 // down, it just means we read the default.
             }
         }
@@ -174,11 +166,11 @@ namespace Kinship::Store {
             c.born = Get<float>(root, "float", key + "born", 0.0f);
             c.hidden = Get<int>(root, "int", key + "hidden", 0) != 0;
             // -1 when life stages are switched off, or on a child the sweep has
-            // not reached yet. The panel shows "-" for that rather than
+            // not reached yet. The window shows "-" for that rather than
             // guessing newborn, which would be wrong for most of the roster.
             c.stage = Get<int>(root, "int", key + "stage", -1);
             // A child Fertility Mode named and then did nothing with has a
-            // record and no body. The panel offers those one a way to exist.
+            // record and no body. The window offers those one a way to exist.
             c.refId = Get<std::int32_t>(root, "int", key + "refId", 0);
             // -1 is a grown child who died and whose body was removed to free
             // their adult slot: no body, and none to be given.
@@ -230,53 +222,11 @@ namespace Kinship::Store {
             a_people.push_back(std::move(p));
         }
 
-        // Sorted once here rather than in the panel, which redraws every frame.
+        // Sorted once here rather than for every reader.
         std::sort(a_people.begin(), a_people.end(), [](const Person& a, const Person& b) {
             return _stricmp(a.name.c_str(), b.name.c_str()) < 0;
         });
 
         return true;
-    }
-
-    void Reload() {
-        g_loaded = Parse(Path(), g_children, g_people, g_schema, g_error, &g_forgotten);
-    }
-
-    bool RefreshIfChanged() {
-        // Re-read the pointer only occasionally: it changes at most once per
-        // game load, and this runs every frame.
-        static int tick = 0;
-        static std::string cached;
-        if (cached.empty() || (++tick % 120) == 0) {
-            cached = Path();
-        }
-        std::error_code ec;
-        const auto stamp = std::filesystem::last_write_time(cached, ec);
-        if (ec) {
-            return false;
-        }
-        if (stamp == g_stamp && g_loaded) {
-            return false;
-        }
-        g_stamp = stamp;
-        Reload();
-        return true;
-    }
-
-    const std::vector<Child>& Children() { return g_children; }
-    const std::vector<Child>& Forgotten() { return g_forgotten; }
-    const std::vector<Person>& People() { return g_people; }
-    int SchemaVersion() { return g_schema; }
-    bool Loaded() { return g_loaded; }
-    const std::string& LastError() { return g_error; }
-
-    std::vector<const Child*> Unresolved() {
-        std::vector<const Child*> out;
-        for (const auto& c : g_children) {
-            if (c.NeedsMother()) {
-                out.push_back(&c);
-            }
-        }
-        return out;
     }
 }

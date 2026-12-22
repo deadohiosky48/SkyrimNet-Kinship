@@ -36,7 +36,7 @@ namespace Kinship::PapyrusBridge {
             return false;
         }
         // A loaded type info for our script is the cheapest proof the mod's
-        // Papyrus half is actually present. Without it the panel should render
+        // Papyrus half is actually present. Without it the window should render
         // read-only rather than offering writes that vanish.
         RE::BSTSmartPointer<RE::BSScript::ObjectTypeInfo> typeInfo;
         return vm->GetScriptObjectType(kScript, typeInfo);

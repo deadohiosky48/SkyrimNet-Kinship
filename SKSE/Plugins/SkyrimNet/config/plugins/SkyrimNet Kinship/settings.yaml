@@ -50,7 +50,7 @@ kinStageAdolescentDays: 60.0
 # grown, and other mods' grow-ups are theirs. Adult is the old behaviour.
 kinStageMax: "Adult"
 # THIS DOES NOT SWITCH LIFE STAGES ON OR OFF. Stages, sizing, the bios and the
-# panel are all governed by kinStagesEnabled and work either way. What this
+# window are all governed by kinStagesEnabled and work either way. What this
 # decides is WHO OWNS THE BIRTH.
 #
 # OFF: Fertility Mode matures and spawns the child at its own BabyDuration, and

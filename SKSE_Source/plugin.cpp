@@ -4,7 +4,6 @@
 #include "src/GrowUp.h"
 #include "src/Hotkey.h"
 #include "src/Kin.h"
-#include "src/KinshipPanel.h"
 #include "src/Natives.h"
 #include "src/Signals.h"
 #include "src/Store.h"
@@ -27,11 +26,9 @@ namespace {
     }
 
     void OnMessage(SKSE::MessagingInterface::Message* a_msg) {
-        // kDataLoaded, not kPostLoad: SKSE Menu Framework has to be up before
-        // IsInstalled() can answer honestly, and the store may not exist at all
-        // until Papyrus has run a sweep.
+        // kDataLoaded, not kPostLoad: the kin index reads the loaded plugins,
+        // and Magelight's renderer has to be up before it takes a view.
         if (a_msg->type == SKSE::MessagingInterface::kDataLoaded) {
-            Kinship::Panel::Register();
             Kinship::Kin::Index();
             Kinship::Decorators::Register();
             Kinship::Ui::Init();
@@ -60,13 +57,11 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse) {
     Kinship::Natives::Register(SKSE::GetPapyrusInterface());
     Kinship::GrowUp::RegisterSerialization();
 
-    // THIS DLL IS ENTIRELY OPTIONAL. The mod is fully functional without it -
-    // the Papyrus half owns every piece of logic, and the in-game picker
-    // (Left Shift + 9) needs nothing from here. If this fails to load, or SKSE
-    // Menu Framework is absent, the player loses a convenience view and
-    // nothing else. Nothing in the Papyrus half may ever come to depend on it.
+    // Required since 1.11: the Kinship window and its hotkey, the naming box,
+    // growing up and each save's own copy of the records all live here. The
+    // Papyrus half still owns every write to the records.
     if (!SKSE::GetMessagingInterface()->RegisterListener(OnMessage)) {
-        SKSE::log::error("Could not register the messaging listener - panel disabled");
+        SKSE::log::error("Could not register the messaging listener - Kinship window, naming box and family lookups disabled");
         return false;
     }
 

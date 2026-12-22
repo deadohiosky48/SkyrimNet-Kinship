@@ -79,7 +79,6 @@ set(SOURCES
     src/GrowUp.cpp
     src/Kin.cpp
     src/SaveCopy.cpp
-    src/KinshipPanel.cpp
     src/PapyrusBridge.cpp
     src/Store.cpp
 )
@@ -112,10 +111,8 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     spdlog::spdlog
 )
 
-# UNICODE/_UNICODE are REQUIRED, not stylistic. SKSEMenuFramework.h calls
-# GetModuleHandle(L"SKSEMenuFramework") with a wide literal; without these the
-# macro resolves to the ANSI GetModuleHandleA and the header fails to compile
-# with "cannot convert from 'const wchar_t [18]' to 'LPCSTR'".
+# UNICODE/_UNICODE: vendored headers (MagelightUI) use the generic Win32 names
+# with wide literals.
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     UNICODE
     _UNICODE
@@ -129,12 +126,6 @@ if(MSVC)
         /permissive-
         /Zc:preprocessor
         /utf-8            # the sources contain non-ASCII in comments
-        # The vendored SKSEMenuFramework.h is third-party and trips several
-        # warnings we cannot fix without editing someone else's header:
-        #   C4099 struct/class mismatch on ImGuiTextFilter
-        #   C5054 deprecated | between different enum types
-        /wd4099
-        /wd5054
     )
 endif()
 

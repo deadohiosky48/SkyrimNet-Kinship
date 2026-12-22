@@ -33,17 +33,17 @@ namespace Kinship::Store {
         std::int32_t refId = 0;
         // This mod is responsible for giving this child a body and will do it
         // on its own at toddler. False means Fertility Mode named the child and
-        // then left it as a record - the panel is the only way it ever exists.
+        // then left it as a record - the window is the only way it ever exists.
         // The distinction is the whole content of the "Give a body" tooltip.
         bool owned = false;
         // The naming prompt has not been answered yet, so `name` is a
         // placeholder like "(unnamed 13)" and the record is still being filled
-        // in. Shown in the panel, because a half-built record is otherwise
+        // in. Shown in the window, because a half-built record is otherwise
         // indistinguishable from a broken one - which it was mistaken for
         // twice before this field existed.
         bool needsName = false;
         // Taken in rather than born: a child that already existed in the world
-        // when the player claimed them. The panel hides the home controls for
+        // when the player claimed them. The window hides the home controls for
         // these - their adoption quest holds them in an alias, which outranks
         // any package this mod could apply - and marks the row, because "this
         // one is not ours to move" is otherwise invisible.
@@ -72,7 +72,7 @@ namespace Kinship::Store {
         // 2 Being Female, 3 adopted; 0 when the record predates the field.
         int source = 0;
         // Where this child lives, copied out of SeverActions' co-save by the
-        // Papyrus side - the panel cannot read that itself. Empty means no home
+        // Papyrus side - the window cannot read that itself. Empty means no home
         // is recorded, which is the case worth showing rather than hiding.
         std::string home;
 
@@ -91,26 +91,15 @@ namespace Kinship::Store {
     // assumed: Data/SKSE/Plugins/StorageUtilData/SNKin_Parentage.json
     std::string Path();
 
-    // Reloads only when the file's write time has moved. The panel redraws every
-    // frame and reparsing a document on each one would be absurd, but polling a
-    // timestamp is free.
-    bool RefreshIfChanged();
-
-    // Reads a store into the given lists, sharing nothing with the panel's
-    // copy: the read API (Api.cpp) keeps its own, because the panel rereads
-    // its lists on the render thread while the API is asked on the game's.
-    // False, with a_error set, when the file is missing or unreadable.
+    // Reads a store into the given lists. Every reader keeps its own copy - the
+    // window (UiMain.cpp), the read API (Api.cpp), the decorators - because
+    // they are asked on different threads. False, with a_error set, when the
+    // file is missing or unreadable.
     struct Person;
     // Forgotten (tombstoned) records are left out of a_children; pass a_hidden
-    // to collect them instead, for the panel's Restore list.
+    // to collect them instead, for the window's Restore list.
     bool Parse(const std::string& a_path, std::vector<Child>& a_children, std::vector<Person>& a_people, int& a_schema,
                std::string& a_error, std::vector<Child>* a_hidden = nullptr);
-
-    // Forces a reparse. Call after a write has been dispatched to Papyrus -
-    // though note dispatch is ASYNCHRONOUS, so an immediate refresh will often
-    // still show the old value. The panel handles that by refreshing on a short
-    // timer after any command rather than expecting instant truth.
-    void Reload();
 
     // Everyone who could be picked as a parent: a permanent roster accumulated
     // by the Papyrus half from FMR's tracked actors plus anyone ever assigned
@@ -125,21 +114,4 @@ namespace Kinship::Store {
         std::string name;
         int sex = -1;   // 0 male, 1 female, -1 unknown (offered for either parent)
     };
-
-    const std::vector<Child>& Children();
-
-    // Records the player forgot. Kept apart from Children() so nothing that
-    // lists the family can show one by mistake - only the Restore list and the
-    // adoption check read this.
-    const std::vector<Child>& Forgotten();
-    const std::vector<Person>& People();
-
-    // Children recorded with an unresolved shortlist - the queue the panel
-    // leads with, because it is the only part that is a question waiting on an
-    // answer rather than a record to browse.
-    std::vector<const Child*> Unresolved();
-
-    int SchemaVersion();
-    bool Loaded();
-    const std::string& LastError();
 }

@@ -1,5 +1,5 @@
 <#
-    Builds the optional SKSE Menu Framework panel.
+    Builds SkyrimNetKinship.dll, the SKSE plugin.
 
     Exists because the raw cmake invocation has three traps, two of which are
     PowerShell-specific and bit on first contact:

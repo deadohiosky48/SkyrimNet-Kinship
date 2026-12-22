@@ -8,8 +8,8 @@
 // the page is shown and what each of its buttons does. Game thread only.
 //
 // The page is shown one snapshot of the store at a time and asks for a fresh
-// one while it is open. Every write goes to Papyrus through PapyrusBridge,
-// exactly as the F1 panel's did, and arrives in the next snapshot once
+// one while it is open. Every write goes to Papyrus through PapyrusBridge
+// and arrives in the next snapshot once
 // Papyrus has saved the store.
 namespace Kinship::UiMain {
 

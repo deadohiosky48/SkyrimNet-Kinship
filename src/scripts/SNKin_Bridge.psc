@@ -113,8 +113,7 @@ EndFunction
 
 Function RepairRecordsStatic() Global
     { The Kinship window's "Repair records": folds roster entries a load order
-      change split into duplicates. The hotkey menu's RepairRecords without
-      its confirmation, which the window asks for itself. }
+      change split into duplicates. }
     Int broken = CountBrokenRecords()
     If broken == 0
         SNKin_Picker.Say("Nothing to repair - every recorded person still resolves.")
@@ -247,12 +246,12 @@ Function Bootstrap(Bool abForce = False)
 
     ; DETECT a rewind, never act on it. Loading an older save to check something
     ; and going back is ordinary play, so the records stay untouched until the
-    ; player says otherwise in the panel or the hotkey menu.
+    ; player says otherwise in the Kinship window.
     Int future = CountFutureChildren()
     If future > 0
         Diag(LOG_WARN(), future + " child record(s) are dated AFTER this save point - " + \
             "an earlier save was probably loaded. Nothing has been changed. Review them " + \
-            "in the Kinship panel or with the assign-parent hotkey.")
+            "in the Kinship window.")
         If Notify()
             Debug.Notification("[Kinship] " + future + " children recorded after this save point")
         EndIf
@@ -1120,7 +1119,7 @@ Int Function RememberOnce(Actor akActor, String asSeenKey) Global
       before 1.9.3, on every runtime, so it is what this uses. SeenKey ties the
       marks to the roster they describe.
 
-      Explicit choices - RememberPerson, from the panel and the crosshair - still
+      Explicit choices - RememberPerson, from the window and the crosshair - still
       go straight to AppendPerson; this is only the sweep. }
     If akActor == None
         Return 0
@@ -1784,7 +1783,7 @@ Function RecordChild(String asName, String asGender, String asRace, String asFmr
         EndIf
     ElseIf nCand > 0
         Diag(LOG_WARN(), "Recorded child " + asName + " with father " + father + \
-            " and " + nCand + " possible mothers. Resolve it from the in-game menu.")
+            " and " + nCand + " possible mothers. Resolve it in the Kinship window.")
         If Notify()
             Debug.Notification("[Kinship] " + asName + " needs a mother chosen (" + nCand + " possible)")
         EndIf
@@ -2049,7 +2048,7 @@ Actor Function ClaimAwaitingMother()
         JsonUtil.Save(StoreFile())
         Diag(LOG_WARN(), (tied + 1) + " mothers delivered in the same sweep - nothing " + \
             "distinguishes them, so this child is recorded with a CANDIDATE LIST " + \
-            "instead of a mother. Resolve it from the in-game menu.")
+            "instead of a mother. Resolve it in the Kinship window.")
         Return None
     EndIf
     If found > 1
@@ -2527,7 +2526,7 @@ Bool Function SetParentStatic(String asChildName, Actor akParent, Int aiIsFather
     ; THE SHORTLIST IS KEPT, NOT RETIRED.
     ;
     ; It used to be cleared here on the reasoning that an answered question
-    ; should stop being asked. That was wrong, and the panel proved it: one
+    ; should stop being asked. That was wrong, and the window proved it: one
     ; misclick assigned Yrsa to the wrong candidate, and because the shortlist
     ; had just been destroyed there was no way to choose the other one - the
     ; information needed to correct the mistake was deleted BY the mistake.
@@ -2720,27 +2719,6 @@ Int Function CountFutureChildren() Global
     Return count
 EndFunction
 
-String Function FutureChildNames() Global
-    { The names behind that count, newline separated, so a prompt can show the
-      player exactly what they are about to lose rather than a bare number. }
-    Float now = Utility.GetCurrentGameTime() + TimelineEpsilon()
-    Int n = JsonUtil.StringListCount(StoreFile(), "roster")
-    String out = ""
-    Int i = 0
-    While i < n
-        If JsonUtil.GetIntValue(StoreFile(), "child." + i + ".hidden", 0) != 1
-            If JsonUtil.GetFloatValue(StoreFile(), "child." + i + ".born", 0.0) > now
-                If out != ""
-                    out += NL()
-                EndIf
-                out += JsonUtil.GetStringValue(StoreFile(), "child." + i + ".name", "?")
-            EndIf
-        EndIf
-        i += 1
-    EndWhile
-    Return out
-EndFunction
-
 Int Function ForgetFutureChildren() Global
     { Tombstones every child recorded after the current game time. Returns how
       many.
@@ -2884,7 +2862,7 @@ Bool Function AdoptChildStatic(Int aiRefId, Int aiStage) Global
 EndFunction
 
 Bool Function AdoptChildAsStatic(Int aiRefId, Int aiStage, Int aiKind) Global
-    { The panel's "Add as my child" (1.12.1). aiKind says how the PLAYER is
+    { The window's "Add as my child" (1.12.1). aiKind says how the PLAYER is
       this child's parent: KIND_BIRTH or KIND_ADOPTIVE. }
     Return AdoptChild(Game.GetFormEx(aiRefId) as Actor, aiStage, aiKind)
 EndFunction
@@ -2992,7 +2970,7 @@ EndFunction
 
 Bool Function EditParentsAtStatic(Int aiIdx, Int aiMotherId, Int aiFatherId, Int aiMotherKind, Int aiFatherKind, \
         Int aiChangeMother, Int aiChangeFather) Global
-    { The panel's Save for both parent slots, in ONE call (1.12.1).
+    { The window's Save for both parent slots, in ONE call (1.12.1).
 
       ONE CALL BECAUSE THE ORDER MATTERS. Moving the player from father to
       mother means clearing the father before setting the mother - SetParent
@@ -3110,7 +3088,7 @@ Bool Function AdoptChild(Actor akWho, Int aiStage = -1, Int aiKind = 2) Global
     ; HOW THE PLAYER IS THEIR PARENT, and the same for the other slot until
     ; someone says otherwise: a child you bore is most often your partner's by
     ; birth too, and a child you took in was most often taken in by both of
-    ; you. Either is one click to change in the panel.
+    ; you. Either is one click to change in the window.
     If aiKind != KIND_BIRTH()
         aiKind = KIND_ADOPTIVE()
     EndIf
@@ -3236,7 +3214,7 @@ Bool Function ForgetChildAtStatic(Int aiIndex) Global
       StringListFind returns the FIRST, so by-name Forget and by-name rename
       both aim at whichever came earlier regardless of which the player meant.
 
-      The panel already knows the index of the row the player clicked. Passing
+      The window already knows the index of the row the player clicked. Passing
       it through, rather than the display name, removes the ambiguity instead
       of asking the player to work around it. }
     Int n = JsonUtil.StringListCount(StoreFile(), "roster")
@@ -3343,7 +3321,7 @@ Bool Function RestoreChildStatic(String asChildName) Global
 EndFunction
 
 Bool Function RestoreChildAtStatic(Int aiIndex) Global
-    { The panel's Restore. BY ROW, for the reason Forget is: two records can
+    { The window's Restore. BY ROW, for the reason Forget is: two records can
       share a name, and a by-name restore would bring back the first of them
       whichever row was clicked.
 
@@ -3386,7 +3364,7 @@ Bool Function RestoreAtIndex(Int idx, String asChildName) Global
 EndFunction
 
 Bool Function ResetAllRecordsStatic() Global
-    { Empties this playthrough's store: the panel's Start over.
+    { Empties this playthrough's store: the window's Start over.
 
       IN THE GAME, NOT BY DELETING A FILE. Since 1.11 every save carries its
       own copy of the store and writes it back while loading, so a player who
@@ -3873,7 +3851,7 @@ EndFunction
 ;
 ; A fertility mod is a BIRTH DETECTOR and, sometimes, a childhood. Everything
 ; downstream of the record - the roster, the decorators, the prompt, the
-; picker, the panel, drift repair - is already source-agnostic and stays that
+; picker, the window, drift repair - is already source-agnostic and stays that
 ; way. Only ingestion differs.
 ;
 ; THE TWO SUPPORTED SOURCES WANT OPPOSITE TREATMENT, and that is the whole
@@ -4630,7 +4608,7 @@ Function ClaimFmrBirth(Actor akMother, String asFather, Int aiFatherId) Global
     ;
     ; The sweep is up to kinPollHours behind, and worse, the delay is invisible:
     ; a claim landing after Sweep had already passed PromptPendingNames left a
-    ; record in the panel with a placeholder name and half its fields for a full
+    ; record in the window with a placeholder name and half its fields for a full
     ; game hour. That was reported as a bug twice, and it was not one - the
     ; queue was working exactly as designed and looked broken both times.
     ;
@@ -4772,7 +4750,7 @@ Function AdoptInFlightBirths()
 EndFunction
 
 Bool Function RenameChildStatic(String asOldName, String asNewName) Global
-    { Renames a child from the panel.
+    { Renames a child from the window.
 
       THE ONE FIELD THAT HAD NO EDITOR. Mother, father and stage were all
       correctable and the name was not - so a child the naming prompt missed
@@ -4801,7 +4779,7 @@ Bool Function RenameChildStatic(String asOldName, String asNewName) Global
 EndFunction
 
 Bool Function SetChildStageStatic(String asChildName, Int aiStage) Global
-    { Corrects a child's life stage by hand. The panel's write path.
+    { Corrects a child's life stage by hand. The window's write path.
 
       A GLOBAL TWIN for the same reason ClearParentStatic is one:
       DispatchStaticCall cannot reach an instance method, and resolving the
@@ -4827,7 +4805,7 @@ Bool Function SetChildStageStatic(String asChildName, Int aiStage) Global
     ; Without this the correction did not stick for any child who was not
     ; beside the player: the body could not answer, so the next refresh fell
     ; through to SNKin_Bound, read "summoned adult", and planted them back at
-    ; adult in the same instant the panel wrote the change. Ten edits, five of
+    ; adult in the same instant the window wrote the change. Ten edits, five of
     ; which silently undid themselves depending on which cell the child was in.
     ;
     ; The BODY may still override this - it is direct evidence, and a visibly
@@ -5228,7 +5206,7 @@ Function PromptPendingNames() Global
       CALLED FROM TWO PLACES NOW: the sweep, and the end of ClaimFmrBirth. The
       second exists because the first is up to kinPollHours late - a birth
       claimed just after the sweep passed this point left a half-built record
-      visible in the panel for a game hour, which reads as a failure rather
+      visible in the window for a game hour, which reads as a failure rather
       than as a queue. Hence the lock. }
     If !OwnsFmrBirth()
         Return
@@ -5298,7 +5276,7 @@ Function PromptPendingNames() Global
             Else
                 ; DECLINED IS AN ANSWER, and asking again every sweep would be
                 ; harassment. A generated name keeps the record usable and the
-                ; panel can still change it.
+                ; window can still change it.
                 RenameChildRecord(i, GeneratedChildName(i, word))
             EndIf
         EndIf
@@ -5672,7 +5650,7 @@ Function DumpOverridesStatic() Global
     { The half of the diagnostic the DLL cannot see.
 
       PACKAGE OVERRIDES LIVE IN PAPYRUSUTIL'S OWN CO-SAVE, not on the actor, so
-      the panel's C++ side can report which package is RUNNING but not how many
+      the window's C++ side can report which package is RUNNING but not how many
       overrides are competing to supply it. Those are different questions with
       different fixes: no override at all means ours was never applied or has
       been cleared, while an override that is present and still losing means
@@ -5964,11 +5942,11 @@ String Function CellNameOf(ObjectReference akRef) Global
 EndFunction
 
 Function NoteHome(Int aiIdx, Actor akKid) Global
-    { Publishes where a child lives into the store, so the panel can show it.
+    { Publishes where a child lives into the store, so the window can show it.
 
       THE HOME IS NOT OURS AND CANNOT BE READ WHERE IT IS NEEDED. SeverActions
       keeps it in the SKSE co-save, reachable only through a Papyrus native,
-      while the panel is C++ reading this mod's JSON. So the value is copied
+      while the window is C++ reading this mod's JSON. So the value is copied
       across on the way past.
 
       WRITES ONLY ON CHANGE. This runs for every embodied child on every sweep,
@@ -6060,7 +6038,7 @@ Int Function SendChildHome(Int aiIdx) Global
     ;
     ; Outranking is not the same as conflicting. A player who gives an adopted
     ; child a home in SeverActions has said where they want that child to live,
-    ; and refusing meant the panel showed "their adoption" over a home that was
+    ; and refusing meant the window showed "their adoption" over a home that was
     ; really recorded and would not move them to it. If the alias wins, the
     ; child stays where the adoption puts them and nothing is worse than before;
     ; if it does not, the player gets what they asked for. Declining on their
@@ -6243,7 +6221,7 @@ Bool Function SetHomeHereStatic(String asChildName) Global
       THE ONLY WAY A HOME EXISTS WITHOUT SEVERACTIONS. Everything else in this
       mod reads the home out of SeverActions' co-save, which means a player
       without it has no home for any child, and every other part of the home
-      system - sending them there, anchoring them, the panel column - has
+      system - sending them there, anchoring them, the window column - has
       nothing to work with. This is the way in.
 
       MUST BE STANDING IN THE ROOM, and that is not a design choice. A home is
@@ -6310,7 +6288,7 @@ Bool Function SetHomeHereStatic(String asChildName) Global
 EndFunction
 
 Bool Function SendChildHomeStatic(String asChildName) Global
-    { The panel's per-child entry point. }
+    { The window's per-child entry point. }
     Int idx = ChildIndex(asChildName)
     If idx < 0
         Diag(LOG_ERROR(), "SendChildHome: no child named '" + asChildName + "'.")
@@ -6357,7 +6335,7 @@ Int Function SendAllChildrenHomeStatic() Global
 EndFunction
 
 Bool Function SummonChildStatic(String asChildName) Global
-    { Brings a child that already has an actor to the player. The panel's
+    { Brings a child that already has an actor to the player. The window's
       other entry point.
 
       THE PROBLEM THIS SOLVES IS FINDING THEM AT ALL. A child this mod placed
@@ -6417,7 +6395,7 @@ Bool Function SummonChildStatic(String asChildName) Global
 EndFunction
 
 Bool Function SpawnChildBodyStatic(String asChildName) Global
-    { Gives a recorded child an actor, on demand. The panel's entry point.
+    { Gives a recorded child an actor, on demand. The window's entry point.
 
       THE CASE THIS EXISTS FOR: a child Fertility Mode named and then did
       nothing with. It was never sent to training and never adopted, so it has
@@ -7853,7 +7831,7 @@ Int Function StageForChild(Int aiIdx) Global
     ; already past it when it is set - an adolescent under "Child", or anyone
     ; the record already calls adult - stays at the stage they have, because
     ; walking them back would have their bio suddenly call them younger. Their
-    ; stored stage is what they have; a stage set by hand in the panel is
+    ; stored stage is what they have; a stage set by hand in the window is
     ; stored the same way, so it is respected too.
     Int cap = StageCap()
     If s > cap
@@ -7915,7 +7893,7 @@ EndFunction
 
 Function PlantStage(Int aiIdx, Int aiStage) Global
     ; Places a child at a stage NOW and lets it age on from there. This is what
-    ; a seeded child needs and what the panel will call to correct one by hand:
+    ; a seeded child needs and what the window will call to correct one by hand:
     ; not a lock, because a locked child never grows up, which is the wrong
     ; answer in a mod about children growing up.
     If aiIdx < 0 || aiStage < 0 || aiStage > STAGE_ADULT()
@@ -7996,7 +7974,7 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
             ;
             ; It cannot separate toddler from adolescent - nothing can, there is
             ; no body for either - so a child-bodied actor falls to the
-            ; configured stage and the panel corrects the rest. Children with no
+            ; configured stage and the window corrects the rest. Children with no
             ; actor at all get the same default: unknowable, and it matters
             ; least, because nothing renders a persona for them.
             Int planted = StageBackfill()
@@ -8028,7 +8006,7 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
             PlantStage(aiIdx, planted)
             Diag(LOG_WARN(), JsonUtil.GetStringValue(StoreFile(), "child." + aiIdx + ".name", "?") + \
                 " predates life stages - planted as " + StageName(planted) + \
-                ". Correct it in the panel if that is wrong; their recorded birth " + \
+                ". Correct it in the window if that is wrong; their recorded birth " + \
                 "date is when this mod first saw them, not when they were born.")
         EndIf
     EndIf
@@ -8083,9 +8061,9 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
     ;
     ; This used to be the other way round, and the reordering is the fix for a
     ; real failure: a manual stage correction would not stick. Setting a child
-    ; back from Adult in the panel wrote the record correctly, then the very
+    ; back from Adult in the window wrote the record correctly, then the very
     ; next sweep read SNKin_Bound, concluded "summoned adult", and planted them
-    ; at adult again - so the panel appeared to revert its own edit.
+    ; at adult again - so the window appeared to revert its own edit.
     ElseIf akKid != None && akKid.Is3DLoaded()
         If !akKid.IsChild()
             grown = True
@@ -8262,7 +8240,7 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
         ; bite here, because that array holds summoned ADULTS and every adult
         ; resolves to 1.0. Two children sharing a reference would agree.
         ApplyStageScale(aiIdx, akKid, want)
-        ; Keep the panel's Home column current. Costs one native read per
+        ; Keep the window's Home column current. Costs one native read per
         ; embodied child per sweep and writes only when the answer changes.
         NoteHome(aiIdx, akKid)
         ; Anyone already travelling with the player before this build, or
@@ -8393,7 +8371,7 @@ Int Function RepairFatherIds()
     EndWhile
     JsonUtil.Save(StoreFile())
     Diag(LOG_INFO(), "RepairFatherIds: filled " + fixed + " father ID(s); " + skipped + \
-        " named an NPC and need the in-game picker to resolve a reference.")
+        " named an NPC and need their father set in the Kinship window.")
     Return fixed
 EndFunction
 
@@ -8480,7 +8458,7 @@ Bool Function ClearParentStatic(String asChildName, Int aiIsFather) Global
       way to take one back.
 
       GLOBAL for the same reason SetParentStatic is: neither SNKin_Picker nor
-      the SKSE Menu Framework panel holds a quest reference, and
+      the DLL holds a quest reference, and
       DispatchStaticCall - the only way a C++ plugin can reach Papyrus without
       hardcoding our own plugin filename - can invoke Globals and nothing else. }
     Int idx = ChildIndex(asChildName)
@@ -8524,7 +8502,7 @@ Bool Function ReopenCandidatesStatic(String asChildName, Float afTolerance) Glob
       Yrsa.
 
       Does NOT change the recorded mother. It only restores the choices, so the
-      panel can offer them again. The correction itself is still a deliberate
+      window can offer them again. The correction itself is still a deliberate
       act by the player.
 
       Time-limited in the same way as everything else here: it reads FMR's live
@@ -8646,7 +8624,7 @@ Bool Function ResolveByBirthSignature(String asChildName, Float afTolerance)
     EndWhile
     JsonUtil.Save(StoreFile())
     Diag(LOG_INFO(), "ResolveByBirthSignature: " + asChildName + " now has " + \
-        matured.Length + " candidate mothers - settle it from the in-game menu.")
+        matured.Length + " candidate mothers - settle it in the Kinship window.")
     Return True
 EndFunction
 
@@ -8869,9 +8847,9 @@ Function EnsureSaveId()
 EndFunction
 
 Function WriteStorePointer() Global
-    { Tells the optional SKSE panel which file is live.
+    { Tells the DLL which file is live.
 
-      The panel is a separate process-side reader with no access to StorageUtil,
+      The DLL is a separate process-side reader with no access to StorageUtil,
       so it cannot derive the name itself. A one-key pointer file is the
       smallest thing that answers the question, and it is rewritten every
       bootstrap so it can never go stale.

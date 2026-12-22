@@ -216,20 +216,20 @@ try {
     }
     Write-Host ("  Beta 25   external\{0}  (both layouts carry the same {1} content file(s))" -f $PluginId, $legacy.Count)
 
-    # --- 3c. the optional SKSE panel, if it has been built -----------------
+    # --- 3c. the SKSE plugin, if it has been built -----------------
     # Shipped IN THE ARCHIVE rather than hand-copied into Vortex staging.
     # Deploying it straight to a staging folder created an orphan directory
     # Vortex had never registered, so the DLL sat there and never reached Data -
     # it looked deployed and did nothing.
     #
-    # Absent is normal: the DLL is optional and most builds of this mod will not
-    # have one. Never fail packaging over it.
+    # Required since 1.11, and since 1.13 it is the whole interface: an archive
+    # without it has no window, no hotkey and no copy of the records per save.
     $dll = Join-Path $repo 'SKSE_Source\build\Release\SkyrimNetKinship.dll'
     if (Test-Path $dll) {
         Copy-Item $dll (Join-Path $stage 'SKSE\Plugins')
         $dllNote = "included ($([math]::Round((Get-Item $dll).Length / 1KB)) KB)"
     } else {
-        $dllNote = 'not built - Papyrus-only package'
+        throw 'SkyrimNetKinship.dll is not built - run tools\build-dll.ps1 first.'
     }
 
     # --- 3b2. Kinship's Magelight page --------------------------------------

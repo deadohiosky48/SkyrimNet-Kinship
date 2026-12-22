@@ -13,7 +13,7 @@
 // The read API (include/SNKinship_API.h). Asked for by SkyrimNet Relationships
 // for a person's Family section: their children with the player.
 //
-// ITS OWN COPY of the record, apart from the panel's: the panel rereads its
+// ITS OWN COPY of the record, apart from the window's: the window rereads its
 // lists on the render thread every frame they change, and this is asked on
 // the game's. Reread only when the file's write time moves.
 namespace Kinship::Api {

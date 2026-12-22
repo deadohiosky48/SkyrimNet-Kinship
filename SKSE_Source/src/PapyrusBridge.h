@@ -10,11 +10,11 @@
 // SNKin_Parentage.json is owned by PapyrusUtil's JsonUtil, which keeps the
 // whole document in memory and flushes it on Save(). If this DLL wrote the file
 // directly, the next Papyrus save would overwrite our change without noticing -
-// and while BOTH interfaces are live (the Shift+9 picker is not going away)
-// that is a live data-loss race rather than a theoretical one.
+// and the scripts write it on every sweep, so that is a live data-loss race
+// rather than a theoretical one.
 //
 // So the split is: read the file for display, route every mutation back through
-// SNKin_Bridge. The picker and this panel then execute IDENTICAL code and
+// SNKin_Bridge, so the window and the scripts execute IDENTICAL code and
 // cannot disagree about what the store contains.
 namespace Kinship::PapyrusBridge {
 
@@ -104,7 +104,7 @@ namespace Kinship::PapyrusBridge {
     bool EditParentsAt(std::int32_t aIndex, std::int32_t aMotherId, std::int32_t aFatherId,
                        std::int32_t aMotherKind, std::int32_t aFatherKind, bool aChangeMother, bool aChangeFather);
 
-    // Tombstones a roster row: hidden from the panel, unlinked from both
+    // Tombstones a roster row: hidden from the window, unlinked from both
     // parents, and no longer the player's child as far as anything reads.
     //
     // BY INDEX, NOT BY NAME, and that is the whole point of it existing. The
@@ -125,13 +125,12 @@ namespace Kinship::PapyrusBridge {
     // only way back. The caller MUST have confirmed explicitly.
     bool ResetAllRecords();
 
-    // True when the Papyrus VM is up and SNKin_Bridge is loaded. The panel
-    // shows itself read-only rather than offering buttons that silently do
-    // nothing.
     // Folds roster entries a load order change split into duplicates, and says
     // how many in a notification (SNKin_Bridge.RepairRecordsStatic, 1.13).
     bool RepairRecords();
 
-
+    // True when the Papyrus VM is up and SNKin_Bridge is loaded. The window
+    // shows itself read-only rather than offering buttons that silently do
+    // nothing.
     bool IsAvailable();
 }

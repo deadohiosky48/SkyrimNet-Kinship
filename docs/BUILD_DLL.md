@@ -1,23 +1,9 @@
-# Building the SKSE Menu Framework panel
+# Building the SKSE plugin
 
-**This DLL is entirely optional.** The mod is complete without it: every piece
-of logic lives in Papyrus, and the in-game picker (Left Shift + 9) needs nothing
-from here. If the DLL is missing, fails to load, or SKSE Menu Framework is not
-installed, the player loses a convenience view and nothing else.
-
-Nothing in the Papyrus half may ever be allowed to depend on it.
-
----
-
-## Why a second interface at all
-
-The Papyrus picker is a chain of modal list prompts. That shape suits "assign
-this one person to that one child", which is what the crosshair flow does well,
-and suits badly the two jobs this panel exists for:
-
-- seeing **every child and both parents at once**, rather than one prompt at a time
-- settling **unresolved shortlists**, where two mothers matured in the same
-  moment and the birth was recorded with candidates instead of a guess
+`SkyrimNetKinship.dll` is **required** since 1.11. It holds the Kinship window
+and its hotkey, the naming box, growing up, SkyrimNet's family lookups, the read
+API for other mods, and each save's own copy of the records. The page itself is
+plain HTML in `ui/kinship/`, with no build step.
 
 ---
 
@@ -28,23 +14,20 @@ and suits badly the two jobs this panel exists for:
 `SNKin_Parentage.json` is owned by PapyrusUtil's JsonUtil, which holds the whole
 document in memory and flushes it on `Save()`. If this DLL wrote the file
 directly, the next Papyrus save would overwrite the change without noticing —
-and because **both interfaces stay live**, that is a real data-loss race, not a
-theoretical one.
+and the scripts write on every sweep, so that is a real data-loss race.
 
 So:
 
 | Direction | Route |
 |---|---|
-| Read | DLL parses the JSON directly (ImGui redraws every frame; calling Papyrus per frame is a non-starter) |
+| Read | DLL parses the JSON directly, when its write time has moved |
 | Write | DLL calls `SNKin_Bridge` Globals through `DispatchStaticCall` |
 
-Both interfaces therefore execute **identical** write code and cannot disagree.
+The window and the scripts therefore execute **identical** write code.
 
 `DispatchStaticCall` can only invoke **Global** Papyrus functions. That is why
 `SetParentStatic`, `SetParentByIdStatic` and `ClearParentStatic` exist as
-Globals — they were already needed for `SNKin_Picker`, which is attached to no
-form for the same reason. Scaffolding this DLL is what revealed the clear path
-had only an instance entry point; `ClearParentStatic` was added for it.
+Globals: this DLL has no quest reference to call an instance function on.
 
 ---
 
@@ -79,9 +62,8 @@ None of this is installed on the development machine as of 2026-08-16.
    GPL work. That is why `SKSE_Source/` is GPL (see `LICENSE` and `COPYING.txt`)
    and why the packager ships `COPYING.txt` in every archive.
 
-`SKSEMenuFramework.h` is already vendored in `SKSE_Source/include/`. It is the
-framework's public integration header and is meant to be copied in — the
-framework ships only a DLL, so there is nothing to link against.
+Magelight UI's API header (MIT) is already in `SKSE_Source/include/MagelightUI/`.
+It finds the host at runtime, so there is nothing to link against.
 
 ---
 
@@ -133,27 +115,15 @@ cmake --build build --config Release
 
 ## Verifying
 
-1. `Data/SKSE/Plugins/SkyrimNetKinship.log` should read
-   `Kinship panel registered`.
-   *`SKSE Menu Framework not installed - panel not registered`* means exactly
-   what it says and is not an error.
-2. Open the SKSE Menu Framework overlay → **SkyrimNet Kinship** → **Children**.
-3. The table should list every child with both parents, and `unknown` in grey
-   where a parent was never established — never a blank cell, because refusing
-   to guess is a fact worth showing rather than something that reads as a
-   rendering bug.
-4. Assigning from a shortlist should produce a `SetParent:` line in
-   `snkin.log`. **The panel will not update instantly** — Papyrus dispatch is
-   asynchronous, which is why the panel reloads on a short timer after any
-   command rather than expecting the write to have landed.
+1. `SkyrimNetKinship.log`, in the SKSE log folder, should read
+   `Magelight UI <version>: Kinship registered` and, once a save is loaded,
+   `Kinship page loaded`.
+2. Press Left Shift + 9. The log says `Kinship window open`.
+3. The window should list every child with both parents, and `unknown` where a
+   parent was never established.
+4. Changing a parent should produce a `SetParent:` line in `snkin.log`. **The
+   window does not update instantly**: Papyrus dispatch is asynchronous, so it
+   asks for a fresh copy about once a second while it is open.
 
----
-
-## What this panel deliberately does NOT do
-
-Assigning an **arbitrary** parent stays in the Papyrus picker. Choosing an NPC
-needs either the crosshair or Fertility Mode's tracked list, both of which live
-on the game side; reimplementing that here would mean a second implementation to
-keep honest, and the two could then disagree about who is eligible.
-
-Left Shift + 9 remains the way to assign someone new.
+To work on the page without the game, serve `ui/kinship/` with any static web
+server and open it in a browser; `mock/host.js` stands in for the DLL.

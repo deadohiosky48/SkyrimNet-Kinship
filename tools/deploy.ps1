@@ -20,7 +20,7 @@
       .pex scripts         FULL GAME RESTART - a save reload reuses cached
                            scripts and will run the OLD code while showing you
                            the new file on disk
-      SKSE panel DLL       FULL GAME RESTART - loaded once at startup. A stale
+      SKSE plugin DLL      FULL GAME RESTART - loaded once at startup. A stale
                            one loads happily and simply lacks the new UI, which
                            looks like a change that did not work rather than one
                            that was never installed
@@ -144,18 +144,18 @@ if ($keep.Count -gt 0 -and (Test-Path $liveSettings)) {
 if (-not $PromptsOnly) {
     Copy-Tree (Join-Path $repo 'Scripts') (Join-Path $data 'Scripts') 'compiled scripts'
 
-    # THE PANEL DLL, which this script did not copy for the whole of its life.
+    # THE SKSE PLUGIN, which this script did not copy for the whole of its life.
     #
     # package.ps1 takes the DLL straight from build\Release, so a RELEASE always
-    # carried the current panel - but deploying never did. Every panel change
+    # carried the current one - but deploying never did. Every change to it
     # had to be hand-copied, and the failure is silent in the worst way: the
     # game loads a stale DLL perfectly happily and the new UI is simply absent,
     # which reads as "the change did not work" rather than "the change was not
     # installed". A tooltip built and verified in one session was still missing
     # in-game a day later for exactly this reason.
     #
-    # Absent is normal and not an error: the DLL is optional, and a Papyrus-only
-    # working copy has never built one.
+    # Absent is not an error here: a working copy may not have built one yet, and
+    # the game then keeps the DLL it has.
     $dll = Join-Path $repo 'SKSE_Source\build\Release\SkyrimNetKinship.dll'
     if (Test-Path $dll) {
         $dllDest = Join-Path $data 'SKSE\Plugins\SkyrimNetKinship.dll'
@@ -167,14 +167,14 @@ if (-not $PromptsOnly) {
         Copy-Item $dll $dllDest -Force
         $kb = [math]::Round((Get-Item $dllDest).Length / 1KB)
         if ((Get-FileHash $dll).Hash -eq (Get-FileHash $dllDest).Hash) {
-            Write-Host "  ok    SKSE panel DLL ($kb KB)"
+            Write-Host "  ok    SKSE plugin DLL ($kb KB)"
         } else {
             # Only reachable if something else holds the file. Worth saying
             # loudly rather than reporting a copy that did not land.
-            Write-Host "  FAIL  SKSE panel DLL did not land - is the file locked?" -ForegroundColor Red
+            Write-Host "  FAIL  SKSE plugin DLL did not land - is the file locked?" -ForegroundColor Red
         }
     } else {
-        Write-Host "  skip  SKSE panel DLL (not built - run tools\build-dll.ps1)"
+        Write-Host "  skip  SKSE plugin DLL (not built - run tools\build-dll.ps1)"
     }
 
     # Kinship's Magelight page, without the browser mock.
