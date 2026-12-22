@@ -23,8 +23,12 @@ namespace Kinship::Ui {
     // The answer comes back as SNKin_Bridge.ChildNamedStatic(index, name,
     // outcome): 1 named, 2 the player chose a generated name, 0 the box closed
     // without an answer (asked again later).
+    //
+    // Offers the names file's names for a_sex (0 male, 1 female) that are not
+    // in a_taken, grouped by race, the two parents' race keys first.
     bool AskChildName(std::int32_t a_index, const std::string& a_word, const std::string& a_mother,
-                      const std::vector<std::string>& a_names, std::int32_t a_featured);
+                      const std::vector<std::string>& a_taken, const std::string& a_motherRace,
+                      const std::string& a_fatherRace, std::int32_t a_sex);
 
     // Opens the Kinship window, with whoever is under the crosshair. False when
     // it cannot be shown. True and nothing more when it is already open.

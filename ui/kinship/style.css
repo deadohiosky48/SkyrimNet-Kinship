@@ -2,22 +2,22 @@
    from theme.css; this file only arranges them. Never a colour literal here. */
 
 /* --- the naming box --------------------------------------------------------- */
-.suggest { margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
-.suggest .chips { max-height: 6.5rem; overflow-y: auto; }
-.dialog.browsing { width: 36rem; }
-.all-names { margin-top: var(--space-3); }
-.all-toggle { padding-left: 0; }
-.name-grid {
-  margin-top: var(--space-2); max-height: 15rem; overflow-y: auto;
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px;
-  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel-2); padding: var(--space-1);
-}
+#name-form { width: 38rem; }
+.suggest { margin-top: var(--space-4); }
+/* Both lists scroll inside the box, which has to fit the screen at any Size. */
+.name-scroll { max-height: min(19rem, 36vh); overflow-y: auto; padding-right: var(--space-2); }
+.name-race { padding: var(--space-3) 0 var(--space-2); color: var(--muted); }
+.name-race:first-child { padding-top: 0; }
+.all-names { margin-top: var(--space-4); }
+.name-list { margin-top: var(--space-3); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel-2); }
+.name-list .name-race { padding-left: 0.5rem; }
+.name-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; }
 .name-opt {
   cursor: pointer; text-align: left; background: none; border: 1px solid transparent; border-radius: var(--radius-sm);
   padding: 0.3rem 0.5rem; color: var(--text); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .name-opt:hover, .name-opt:focus-visible { background: var(--surface-hi); border-color: var(--accent); outline: none; }
-.name-none { grid-column: 1 / -1; padding: var(--space-2); color: var(--faint); font-size: var(--fs-sm); }
+.name-none { padding: var(--space-2); color: var(--faint); font-size: var(--fs-sm); }
 
 /* --- the Kinship window ----------------------------------------------------- */
 .faint { color: var(--faint); }

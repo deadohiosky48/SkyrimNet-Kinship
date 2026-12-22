@@ -104,9 +104,10 @@ String[] Function FmStrings(String asProperty) Global Native
 ; THE NAMING BOX ON KINSHIP'S MAGELIGHT PAGE (1.13). False when the page
 ; cannot be shown (no Magelight, another mod's page has input, the page has not
 ; loaded) and the caller asks Fertility Mode's UILib instead. The answer comes
-; back as SNKin_Bridge.ChildNamedStatic. asNames is every name to offer, the
-; first aiFeatured from the parents' races; empty entries are ignored.
-Bool Function AskChildNameUI(Int aiIndex, String asWord, String asMother, String[] asNames, Int aiFeatured) Global Native
+; back as SNKin_Bridge.ChildNamedStatic. The DLL reads the names file and
+; offers every name of aiSex (0 male, 1 female) that is not in asTaken, grouped
+; by race; the two race keys (SNKin_Bridge.RaceKey, "" when unknown) come first.
+Bool Function AskChildNameUI(Int aiIndex, String asWord, String asMother, String[] asTaken, String asMotherRace, String asFatherRace, Int aiSex) Global Native
 
 ; The key that opens the Kinship window: a Windows virtual-key code (0 or less,
 ; none) and the name of a key to hold with it ("None", "Left Shift", ...). False

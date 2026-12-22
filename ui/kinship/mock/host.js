@@ -109,8 +109,13 @@
   document.getElementById('m-win').addEventListener('click', function () { window.snkinReceive(snapshot(true)); });
   document.getElementById('m-name').addEventListener('click', function () {
     window.snkinReceive(JSON.stringify({
-      type: 'name', index: 2, word: 'daughter', mother: 'Edippa', featured: 6,
-      names: ['Ingrid', 'Sigrid', 'Astrid', 'Freydis', 'Helga', 'Thora', 'Svana', 'Jorunn', 'Gerdur', 'Brenna', 'Aela', 'Hulda', 'Idgrod', 'Lydia', 'Mjoll', 'Olfina', 'Ysolda', 'Camilla', 'Adrianne', 'Carlotta', 'Elisif', 'Faida', 'Gemma', 'Jenassa', 'Lisette', 'Muiri', 'Nilsine', 'Saffir', 'Taarie', 'Ahlam', 'Kharjo', 'Shahvee', 'Brelyna', 'Ghorza', 'Lob', 'Mauhulakh', 'Sissel']
+      type: 'name', index: 2, word: 'son', mother: 'Edippa',
+      groups: [
+        {"race": "Nord", "parent": true, "names": ["Ulfr", "Sigurd", "Hjalmar", "Torvald", "Eirik", "Halvar", "Sten", "Gunnar", "Arn", "Vidar", "Leiknir", "Alrik", "Ketil", "Hroar", "Skjor", "Vignar", "Stigison", "Brennen", "Leif", "Kjell", "Ulf", "Ivar", "Erik", "Harald", "Bjorn", "Sven", "Ragnar", "Olaf", "Knut", "Finn", "Einar", "Rolf"]},
+        {"race": "Redguard", "parent": true, "names": ["Jamal", "Nazir", "Sadri", "Tahir", "Yusuf", "Bashir", "Faisal", "Zaid", "Kematu", "Ashur", "Dahlim", "Ghelin", "Nasir", "Sayyid", "Tarek", "Zahid", "Cyrus", "Kasim", "Rashid", "Tariq", "Amir", "Farid", "Hakim", "Idris", "Jabari", "Khalil", "Malik", "Omar", "Samir", "Zayne"]},
+        {"race": "Imperial", "parent": false, "names": ["Varro", "Silvius", "Rufus", "Sabinus", "Vitellus", "Amulius", "Antonius", "Caelius", "Fabius", "Gallus", "Numerius", "Otho", "Petronius", "Servius", "Tiberius", "Vibius", "Cassius", "Titus", "Marcus", "Lucius", "Decimus", "Gaius", "Aulus", "Manius", "Appius", "Proculus", "Quintus", "Valerius"]},
+        {"race": "Khajiit", "parent": false, "names": ["Ahkari", "Bakhar", "Dro'marash", "Inigo", "J'darr", "Kharjo", "M'aiq", "Ma'randru-jo", "Ra'kheran", "Ri'saad", "S'vandar", "Do'kir", "J'zargo", "Dro'shanji", "Ma'jhad", "Ra'zhinji", "J'zhar", "Kharr", "Ra'vir", "S'ba", "T'jirr", "V'dar", "Z'har", "Dro'shan", "K'rim", "M'kai", "R'jhad", "S'jir", "T'sav", "Z'dar"]}
+      ]
     }));
   });
 

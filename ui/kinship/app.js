@@ -6,11 +6,11 @@
 
      window.snkinReceive(json)
        {"type":"name", "index":3, "word":"son", "mother":"Edippa",
-        "names":["Sigrid", ...], "featured":16}
+        "groups":[{"race":"Nord", "parent":true, "names":["Sigurd", ...]}, ...]}
          Ask for a newborn's name. index is the roster index, echoed back.
-         names is every name in Kinship's names file not already in the
-         family, the parents' races first: the first `featured` of them. The
-         box suggests a few of those and lets the player browse all of them.
+         groups is every name in Kinship's names file not already in the
+         family, by race, the parents' races first ("parent":true). The box
+         suggests all of the parents' names and lets the player browse the rest.
 
      {"type":"snapshot", ...}
          The Kinship window's data; main.js documents it and draws it.
@@ -50,20 +50,22 @@
     el.hidden = !text;
   }
 
-  var SUGGEST = 8;
-  var suggested = [];   // this question's suggestions, drawn once per question
   var browsing = false;
 
-  // A few names from the parents' races, drawn at random so the same eight
-  // are not offered for every child. All names when there is no race block.
-  function drawSuggestions(msg) {
-    var names = msg.names || [];
-    var pool = names.slice(0, msg.featured > 0 ? msg.featured : names.length);
-    for (var i = pool.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1));
-      var t = pool[i]; pool[i] = pool[j]; pool[j] = t;
-    }
-    return pool.slice(0, SUGGEST);
+  function matching(names, test) {
+    return names.filter(function (n) { return test(n.toLowerCase()); });
+  }
+
+  // One race: its name as a heading, then its names as buttons.
+  function addGroup(box, cls, wrap, group, names) {
+    var head = document.createElement('div');
+    head.className = 'eyebrow name-race';
+    head.textContent = group.race;
+    box.appendChild(head);
+    var row = document.createElement('div');
+    row.className = wrap;
+    names.forEach(function (n) { row.appendChild(nameButton(cls, n)); });
+    box.appendChild(row);
   }
 
   function nameButton(cls, n) {
@@ -77,46 +79,55 @@
   }
 
   function renderSuggestions(filter) {
-    var all = (asking && asking.names) || [];
-    var f = (filter || '').trim().toLowerCase();
+    var groups = (asking && asking.groups) || [];
+    var typed = (filter || '').trim();
+    var f = typed.toLowerCase();
+
+    // Every name of the parents' races; while typing, every name of any race
+    // that starts that way. The whole list has them too, so it replaces these.
     var box = $('name-suggest');
     box.textContent = '';
     var shown = 0;
-    // While typing, suggest from every name that starts that way.
-    var source = f ? all : suggested;
-    for (var i = 0; i < source.length && shown < SUGGEST; i++) {
-      if (f && source[i].toLowerCase().indexOf(f) !== 0) { continue; }
-      box.appendChild(nameButton('chip', source[i]));
-      shown++;
+    if (!browsing) {
+      groups.forEach(function (g) {
+        if (!f && !g.parent) { return; }
+        var names = matching(g.names, function (n) { return n.indexOf(f) === 0; });
+        if (!names.length) { return; }
+        addGroup(box, 'chip', 'chips', g, names);
+        shown += names.length;
+      });
     }
+    box.scrollTop = 0;
     $('name-suggest-wrap').hidden = shown === 0;
 
-    // The whole list: everything containing what was typed, in file order.
-    var grid = $('name-all');
-    grid.textContent = '';
+    // The whole list, race by race: everything containing what was typed.
+    var list = $('name-all');
+    list.textContent = '';
+    var total = 0;
     var matches = 0;
-    for (var k = 0; k < all.length; k++) {
-      if (f && all[k].toLowerCase().indexOf(f) < 0) { continue; }
-      matches++;
-      if (browsing) { grid.appendChild(nameButton('name-opt', all[k])); }
-    }
+    groups.forEach(function (g) {
+      total += g.names.length;
+      var names = matching(g.names, function (n) { return n.indexOf(f) >= 0; });
+      matches += names.length;
+      if (browsing && names.length) { addGroup(list, 'name-opt', 'name-grid', g, names); }
+    });
     if (browsing && matches === 0) {
       var none = document.createElement('div');
       none.className = 'name-none';
-      none.textContent = 'No name in the list contains "' + filter.trim() + '". You can still use it.';
-      grid.appendChild(none);
+      none.textContent = 'No name in the list contains "' + typed + '". You can still use it.';
+      list.appendChild(none);
     }
-    $('name-all-wrap').hidden = all.length === 0;
+    list.scrollTop = 0;
+    $('name-all-wrap').hidden = total === 0;
     $('name-all-toggle').textContent = browsing
-      ? 'Hide the list'
-      : (f ? 'Browse ' + matches + ' matching name' + (matches === 1 ? '' : 's') : 'Browse all ' + all.length + ' names');
+      ? 'Back to suggestions'
+      : (f ? 'Browse ' + matches + ' matching name' + (matches === 1 ? '' : 's') : 'Browse all ' + total + ' names');
   }
 
   function setBrowsing(on) {
     browsing = on;
     $('name-all').hidden = !on;
     $('name-all-toggle').setAttribute('aria-expanded', on ? 'true' : 'false');
-    $('name-form').classList.toggle('browsing', on);
     renderSuggestions($('name-input').value);
   }
 
@@ -132,7 +143,6 @@
     $('name-sub').textContent = msg.mother ? msg.mother + ' has given birth to a ' + word + '.' : '';
     $('name-input').value = '';
     showError('');
-    suggested = drawSuggestions(msg);
     setBrowsing(false);
     $('name-box').hidden = false;
     setTimeout(function () { $('name-input').focus(); }, 0);

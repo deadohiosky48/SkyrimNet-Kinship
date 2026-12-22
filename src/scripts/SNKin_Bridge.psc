@@ -5083,9 +5083,6 @@ Int Function BuildNamePool(String asMotherRace, String asFatherRace, Int aiSex) 
         size = AddPoolInto(asFatherRace + "." + sex)
         Diag(LOG_DEBUG(), "NamePool: +'" + asFatherRace + "." + sex + "' -> " + size)
     EndIf
-    ; How many names came from the parents' own races: the naming box draws
-    ; its suggestions from these first.
-    JsonUtil.SetIntValue(PoolScratch(), "featured", size)
     size = AddPoolInto(sex)
     Diag(LOG_DEBUG(), "NamePool: +'" + sex + "' -> " + size)
 
@@ -5143,12 +5140,6 @@ String[] Function RaceKeys() Global
     out[8] = "argonian"
     out[9] = "khajiit"
     Return out
-EndFunction
-
-Int Function NamePoolFeatured() Global
-    { How many names at the top of the last BuildNamePool came from the
-      parents' races. }
-    Return JsonUtil.GetIntValue(PoolScratch(), "featured", 0)
 EndFunction
 
 Bool Function NameFromList() Global
@@ -5279,27 +5270,22 @@ Function PromptPendingNames() Global
                 JsonUtil.GetIntValue(StoreFile(), "child." + i + ".fatherId", 0)) as Actor
             ; KINSHIP'S OWN BOX FIRST (1.13), on its Magelight page: typing in
             ; any language, VR, and no dependence on a fertility mod's UI. It
-            ; offers both at once - a field to type in, a few suggestions from
-            ; the parents' races, and every name in the file to browse - so
+            ; offers both at once - a field to type in, every name of the
+            ; parents' races, and the whole file to browse, race by race - so
             ; kinNameFromList only decides what the fallback box below shows.
+            ; The DLL reads the names file itself: a name that passes through
+            ; Papyrus takes whatever casing the game first saw that word in.
+            ; It is given the roster, which knows names not yet on disk.
             ; It answers later, through ChildNamedStatic, so the lock stays
             ; held and this returns; the answer asks for the next child.
             If SKSE.GetPluginVersion("SkyrimNetKinship") >= 0
-                poolN = BuildNamePool(RaceKey(mother), RaceKey(father), ChildSex(i))
-                String[] offer = new String[1]
-                If poolN > 0
-                    offer = NamePoolArray()
-                EndIf
-                If SNKin_Native.AskChildNameUI(i, word, mum, offer, NamePoolFeatured())
+                String[] taken = JsonUtil.StringListToArray(StoreFile(), "roster")
+                If SNKin_Native.AskChildNameUI(i, word, mum, taken, RaceKey(mother), RaceKey(father), ChildSex(i))
                     Return
                 EndIf
             EndIf
             If NameFromList()
-                If poolN <= 0
-                    poolN = BuildNamePool(RaceKey(mother), RaceKey(father), ChildSex(i))
-                EndIf
-            Else
-                poolN = 0
+                poolN = BuildNamePool(RaceKey(mother), RaceKey(father), ChildSex(i))
             EndIf
             If poolN > 0
                 given = SNKin_Picker.AskChildNameFromList(word, mum, NamePoolArray())

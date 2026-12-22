@@ -15,7 +15,9 @@
 #include <cctype>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <mutex>
+#include <set>
 
 // Ported from Relationships' native/src/MagelightHost.cpp. What carries over:
 //
@@ -343,12 +345,123 @@ namespace Kinship::Ui {
             return true;
         }
 
+        // --- the names file ----------------------------------------------------
+
+        constexpr auto kNamesFile = "Data/SKSE/Plugins/StorageUtilData/SNKin_Names.json";
+
+        std::string Lower(std::string a_text) {
+            std::ranges::transform(a_text, a_text.begin(),
+                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            return a_text;
+        }
+
+        // The file's race keys, in the order they are browsed.
+        constexpr std::pair<std::string_view, std::string_view> kRaces[] = {
+            { "nord", "Nord" },         { "imperial", "Imperial" }, { "redguard", "Redguard" },
+            { "breton", "Breton" },     { "darkelf", "Dark Elf" },  { "highelf", "High Elf" },
+            { "woodelf", "Wood Elf" },  { "orc", "Orc" },           { "argonian", "Argonian" },
+            { "khajiit", "Khajiit" },
+        };
+
+        std::string RaceLabel(const std::string& a_key) {
+            for (const auto& [key, label] : kRaces) {
+                if (key == a_key) {
+                    return std::string(label);
+                }
+            }
+            auto label = a_key;  // a list the player added
+            if (!label.empty()) {
+                label[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(label[0])));
+            }
+            return label;
+        }
+
+        // The names on offer, held while the question stands so that each keeps
+        // the casing it was checked with.
+        std::vector<RE::BSFixedString> g_offered;
+
+        // [{"race":"Nord","parent":true,"names":[...]}, ...]: the parents' races,
+        // then the others, then "<race>.<sex>" lists the player added, then the
+        // file's "male"/"female" list, which belongs to no race.
+        nlohmann::json NameGroups(const std::vector<std::string>& a_taken, const std::string& a_motherRace,
+                                  const std::string& a_fatherRace, bool a_female) {
+            auto groups = nlohmann::json::array();
+            g_offered.clear();
+            std::ifstream in(kNamesFile, std::ios::binary);
+            const auto file = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json{};
+            if (!file.is_object() || !file.contains("stringList") || !file["stringList"].is_object()) {
+                SKSE::log::warn("Naming box: {} is missing or unreadable, so there are no names to suggest", kNamesFile);
+                return groups;
+            }
+            const std::string sex = a_female ? "female" : "male";
+            // JsonUtil's keys are not case sensitive, so neither are these.
+            std::map<std::string, const nlohmann::json*> lists;
+            for (const auto& [key, value] : file["stringList"].items()) {
+                if (value.is_array()) {
+                    lists[Lower(key)] = &value;
+                }
+            }
+
+            const auto mother = Lower(a_motherRace);
+            const auto father = Lower(a_fatherRace);
+            std::vector<std::string> order{ mother, father };
+            for (const auto& race : kRaces) {
+                order.emplace_back(race.first);
+            }
+            for (const auto& list : lists) {
+                if (list.first.ends_with("." + sex)) {
+                    order.push_back(list.first.substr(0, list.first.size() - sex.size() - 1));
+                }
+            }
+
+            std::set<std::string> seen;  // names, lower case: taken, or already offered
+            for (const auto& name : a_taken) {
+                seen.insert(Lower(name));
+            }
+            const auto add = [&](const std::string& a_key, const std::string& a_label, bool a_parent) {
+                const auto it = lists.find(a_key);
+                if (it == lists.end()) {
+                    return;
+                }
+                auto names = nlohmann::json::array();
+                for (const auto& entry : *it->second) {
+                    if (!entry.is_string()) {
+                        continue;
+                    }
+                    const auto name = entry.get<std::string>();
+                    if (name.empty() || !seen.insert(Lower(name)).second) {
+                        continue;
+                    }
+                    // THE GAME KEEPS ONE COPY OF A WORD, WHATEVER ITS CASE. When
+                    // something loaded "sayID" first, a child named "Sayid" is
+                    // "sayID" everywhere the game shows it. Not offered.
+                    RE::BSFixedString held(name);
+                    if (name != held.c_str()) {
+                        SKSE::log::info("Naming box: left out {}, which this game would show as {}", name, held.c_str());
+                        continue;
+                    }
+                    g_offered.push_back(std::move(held));
+                    names.push_back(name);
+                }
+                if (!names.empty()) {
+                    groups.push_back({ { "race", a_label }, { "parent", a_parent }, { "names", std::move(names) } });
+                }
+            };
+            std::set<std::string> done;
+            for (const auto& race : order) {
+                if (!race.empty() && done.insert(race).second) {
+                    add(race + "." + sex, RaceLabel(race), race == mother || race == father);
+                }
+            }
+            add(sex, "Other names", false);
+            return groups;
+        }
+
         bool AskChildNameNative(RE::StaticFunctionTag*, std::int32_t a_index, RE::BSFixedString a_word,
-                                RE::BSFixedString a_mother, std::vector<std::string> a_names,
-                                std::int32_t a_featured) {
-            // Papyrus cannot make an empty array, so "no names" arrives as [""].
-            std::erase(a_names, std::string{});
-            return AskChildName(a_index, a_word.c_str(), a_mother.c_str(), a_names, a_featured);
+                                RE::BSFixedString a_mother, std::vector<std::string> a_taken,
+                                RE::BSFixedString a_motherRace, RE::BSFixedString a_fatherRace, std::int32_t a_sex) {
+            return AskChildName(a_index, a_word.c_str(), a_mother.c_str(), a_taken, a_motherRace.c_str(),
+                                a_fatherRace.c_str(), a_sex);
         }
 
         bool OpenKinshipUINative(RE::StaticFunctionTag*) { return OpenKinship(); }
@@ -395,7 +508,8 @@ namespace Kinship::Ui {
     }
 
     bool AskChildName(std::int32_t a_index, const std::string& a_word, const std::string& a_mother,
-                      const std::vector<std::string>& a_names, std::int32_t a_featured) {
+                      const std::vector<std::string>& a_taken, const std::string& a_motherRace,
+                      const std::string& a_fatherRace, std::int32_t a_sex) {
         if (!EnsureView() || !g_domReady) {
             return false;
         }
@@ -409,8 +523,7 @@ namespace Kinship::Ui {
             { "index", a_index },
             { "word", a_word },
             { "mother", a_mother },
-            { "names", a_names },
-            { "featured", std::clamp<std::int32_t>(a_featured, 0, static_cast<std::int32_t>(a_names.size())) },
+            { "groups", NameGroups(a_taken, a_motherRace, a_fatherRace, a_sex == 1) },
         };
         if (!Send(msg)) {
             g_asking = -1;
