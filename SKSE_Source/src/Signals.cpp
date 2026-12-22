@@ -4,7 +4,11 @@
 
 #include "Kin.h"
 
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <mutex>
 #include <set>
@@ -33,6 +37,41 @@ namespace Kinship::Signals {
             SKSE::GetModCallbackEventSource()->SendEvent(&event);
         }
 
+        std::string Lower(std::string a_text) {
+            std::ranges::transform(a_text, a_text.begin(),
+                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            return a_text;
+        }
+
+        // PAPYRUS SHARES STRINGS WITHOUT REGARD TO CASE, so a script's "true"
+        // arrives in whatever casing the game first saw: in play a payload read
+        // "adopted":False,"bornKnown":TRUE,"motherKind":"Birth", which no JSON
+        // parser takes and no listener's comparison matches. Every word in a
+        // payload is lower case by contract (EVENTS.md) and none carries a
+        // name, so all of it but the keys is folded back here.
+        std::string Repaired(const std::string& a_json) {
+            std::string text = a_json;
+            bool        quoted = false;
+            for (std::size_t i = 0; i < text.size(); ++i) {
+                if (text[i] == '"' && (i == 0 || text[i - 1] != '\\')) {
+                    quoted = !quoted;
+                } else if (!quoted) {
+                    text[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(text[i])));
+                }
+            }
+            auto json = nlohmann::ordered_json::parse(text, nullptr, false);
+            if (!json.is_object()) {
+                SKSE::log::error("Signal: the payload is not a JSON object: {}", a_json);
+                return a_json;
+            }
+            for (auto& [key, value] : json.items()) {
+                if (value.is_string()) {
+                    value = Lower(value.get<std::string>());
+                }
+            }
+            return json.dump();
+        }
+
         // On the game thread: listeners are told in the order things happened,
         // and none of them is run inside a Papyrus call.
         void Signal(RE::StaticFunctionTag*, RE::BSFixedString a_name, RE::BSFixedString a_json, RE::TESForm* a_sender) {
@@ -40,7 +79,7 @@ namespace Kinship::Signals {
                 return;
             }
             std::string name(a_name.c_str());
-            std::string json(a_json.empty() ? "{}" : a_json.c_str());
+            std::string json = Repaired(a_json.empty() ? "{}" : a_json.c_str());
             const auto  sender = a_sender ? a_sender->GetFormID() : 0;
             SKSE::GetTaskInterface()->AddTask([name, json, sender]() {
                 Send(name, json, sender ? RE::TESForm::LookupByID(sender) : nullptr);
