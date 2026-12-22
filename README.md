@@ -39,7 +39,7 @@ Female NG**, and with adopted children whether or not you use a fertility mod.
 Press **Left Shift + 9** to see your whole family in one place.
 
 - **Children:** everyone on the roster, with a search box, sorted oldest
-  first, newest first or by name. Change a child's
+  or newest first (by when they were added to Kinship) or by name. Change a child's
   name, parents or stage, bring them to you, send them home, set their home
   where you're standing, or give a body to a child Fertility Mode named but
   never spawned.

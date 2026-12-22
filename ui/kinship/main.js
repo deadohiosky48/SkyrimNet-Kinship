@@ -156,20 +156,16 @@
 
   function query() { return $('search').value.trim().toLowerCase(); }
 
-  // OLDEST IS BY LIFE STAGE, THEN BY BIRTH. Everyone recorded when Kinship was
-  // first installed shares one birth date, so the date alone would put an
-  // adolescent among the adults. A stage of -1 has not been worked out yet and
-  // counts as newborn. The roster's own order settles ties.
+  // OLDEST AND NEWEST ARE BY RECORD, not by age (the author, 2026-12-22): the
+  // order children were added to Kinship.
   var SORTS = [['oldest', 'Oldest first'], ['newest', 'Newest first'], ['name', 'Name, A to Z']];
 
-  function byAge(a, b) {
-    return Math.max(b.stage, 0) - Math.max(a.stage, 0) || a.born - b.born || a.i - b.i;
-  }
+  function byRecord(a, b) { return a.i - b.i; }
 
   function sorted(children) {
     return children.slice().sort(
-      sort === 'name' ? function (a, b) { return String(a.name).localeCompare(String(b.name)) || byAge(a, b); } :
-      sort === 'newest' ? function (a, b) { return byAge(b, a); } : byAge);
+      sort === 'name' ? function (a, b) { return String(a.name).localeCompare(String(b.name)) || byRecord(a, b); } :
+      sort === 'newest' ? function (a, b) { return byRecord(b, a); } : byRecord);
   }
 
   function shownChildren() {
