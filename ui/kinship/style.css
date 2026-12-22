@@ -55,6 +55,8 @@
   width: 2.3rem; height: 2.3rem; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center;
   background: var(--surface-hi); border: 1px solid var(--line); color: var(--accent); font-size: var(--fs-md);
 }
+.avatar { overflow: hidden; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .row-name { font-weight: 500; }
 .row-sub { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -64,6 +66,16 @@
   flex: 1; min-width: 0; overflow-y: auto; padding: var(--space-5) var(--space-6);
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
 }
+/* The name on the left, SeverActions' portrait on the right, as in
+   Relationships. The cutout is transparent, so it stands on a lit ground. */
+.detail-head { display: flex; align-items: flex-start; gap: var(--space-5); }
+.detail-title { flex: 1; min-width: 0; }
+.detail-portrait {
+  flex: none; width: 8.8rem; height: 11rem; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--line);
+  background: radial-gradient(ellipse at 50% 30%, var(--accent-soft), transparent 65%), linear-gradient(180deg, var(--surface-hi), var(--panel));
+}
+.detail-portrait[hidden] { display: none; }
+.detail-portrait img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; display: block; }
 .detail-name { font-size: var(--fs-2xl); margin-top: var(--space-1); }
 .detail-meta { color: var(--muted); margin: var(--space-1) 0 var(--space-3); }
 .hint { margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); border-left: 2px solid var(--accent); background: var(--accent-soft); color: var(--text); font-size: var(--fs-sm); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }

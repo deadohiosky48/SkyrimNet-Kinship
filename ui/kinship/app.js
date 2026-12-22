@@ -229,6 +229,9 @@
     if (msg && msg.type === 'snapshot' && window.snkinMain) {
       window.snkinMain.receive(msg);
     }
+    if (msg && (msg.type === 'faces' || msg.type === 'portrait') && window.snkinMain) {
+      window.snkinMain.pictures(msg);
+    }
     if (msg && msg.type === 'name') {
       openName(msg);
     }

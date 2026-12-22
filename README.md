@@ -43,6 +43,7 @@ Press **Left Shift + 9** to see your whole family in one place.
   name, parents or stage, bring them to you, send them home, set their home
   where you're standing, or give a body to a child Fertility Mode named but
   never spawned.
+  With SeverActions, a child it has taken a portrait of is shown with it.
 - **Needs attention:** children with more than one possible mother, newborns
   waiting for a name, and records from a later save than the one you loaded.
 - **Records:** take in a child, add one by hand, restore a forgotten record,

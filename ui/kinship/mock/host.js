@@ -40,6 +40,11 @@
   }
 
   var sort = 'oldest';
+  // A stand-in for a portrait: head and shoulders on a transparent ground.
+  function drawing(w, h) {
+    return 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 100 ' + (100 * h / w) + '">' +
+      '<ellipse cx="50" cy="112" rx="46" ry="42" fill="#6b4a2f"/><circle cx="50" cy="44" r="25" fill="#d9a982"/><path d="M24 46a26 28 0 0 1 52 0q-8-16-26-16t-26 16z" fill="#7a3b1c"/></svg>');
+  }
   var changed = false;
   function byIndex(i) { return children.filter(function (c) { return c.i === i; })[0]; }
   function person(id) { return people.filter(function (p) { return p.id === id; })[0]; }
@@ -77,6 +82,13 @@
         window.snkinReceive(JSON.stringify({ type: 'theme', theme: r.theme }));
         return;
       } else if (r.do === 'scale') {
+        return;
+      } else if (r.do === 'faces') {
+        // Odd ids have a portrait, as if SeverActions had photographed half.
+        window.snkinReceive({ type: 'faces', items: r.ids.map(function (id) { return { id: id, src: id % 2 ? drawing(96, 96) : '' }; }) });
+        return;
+      } else if (r.do === 'portrait') {
+        window.snkinReceive({ type: 'portrait', id: r.id, src: r.id % 2 ? drawing(384, 480) : '' });
         return;
       } else if (r.do === 'sort') {
         sort = r.sort;

@@ -75,6 +75,7 @@ set(SOURCES
     src/FmStorage.cpp
     src/Ui.cpp
     src/UiMain.cpp
+    src/Portraits.cpp
     src/Hotkey.cpp
     src/GrowUp.cpp
     src/Kin.cpp
@@ -109,6 +110,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     CommonLibSSE::CommonLibSSE
     nlohmann_json::nlohmann_json
     spdlog::spdlog
+    windowscodecs     # Portraits.cpp: cuts the faces for the list
 )
 
 # UNICODE/_UNICODE: vendored headers (MagelightUI) use the generic Win32 names

@@ -4,6 +4,7 @@
 
 #include "PapyrusBridge.h"
 #include "Hotkey.h"
+#include "Portraits.h"
 #include "UiMain.h"
 
 #include "MagelightUI/MagelightUI_API.h"
@@ -18,6 +19,9 @@
 #include <map>
 #include <mutex>
 #include <set>
+#include <thread>
+
+#include <objbase.h>
 
 // Ported from Relationships' native/src/MagelightHost.cpp. What carries over:
 //
@@ -167,7 +171,66 @@ namespace Kinship::Ui {
             }
         }
 
+        struct Posted {
+            void (*fn)(const std::string&);
+            std::string text;
+        };
+
+        void RunPosted(void* a_user) {
+            std::unique_ptr<Posted> posted{ static_cast<Posted*>(a_user) };
+            posted->fn(posted->text);
+        }
+
         // --- the Kinship window ------------------------------------------------
+
+        // {"do":"faces","ids":[...]}: the list's faces. The files are found
+        // here on the game thread, cut on a thread of their own, and sent back
+        // a dozen at a time; src is "" for someone with no portrait.
+        void SendFaces(const nlohmann::json& a_msg) {
+            constexpr std::uint32_t kPixels = 128;
+            constexpr std::size_t   kBatch = 12;
+            std::vector<std::pair<std::int32_t, std::vector<std::filesystem::path>>> wanted;
+            if (const auto ids = a_msg.find("ids"); ids != a_msg.end() && ids->is_array()) {
+                for (const auto& each : *ids) {
+                    if (each.is_number_integer() && wanted.size() < 1000) {
+                        const auto id = each.get<std::int32_t>();
+                        wanted.emplace_back(id, Portraits::Candidates(static_cast<std::uint32_t>(id)));
+                    }
+                }
+            }
+            if (wanted.empty()) {
+                return;
+            }
+            std::thread([wanted = std::move(wanted)]() {
+                const auto com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+                try {
+                    std::size_t found = 0;
+                    auto        items = nlohmann::json::array();
+                    for (std::size_t k = 0; k < wanted.size(); ++k) {
+                        auto src = Portraits::ThumbnailOf(wanted[k].second, kPixels);
+                        found += src.empty() ? 0 : 1;
+                        items.push_back({ { "id", wanted[k].first }, { "src", std::move(src) } });
+                        if (items.size() < kBatch && k + 1 < wanted.size()) {
+                            continue;
+                        }
+                        auto* posted = new Posted{ [](const std::string& a_items) {
+                                                      Send({ { "type", "faces" }, { "items", nlohmann::json::parse(a_items) } });
+                                                  },
+                                                   items.dump() };
+                        if (g_api->PostGameTask(RunPosted, posted) != API::Result::Ok) {
+                            delete posted;
+                        }
+                        items = nlohmann::json::array();
+                    }
+                    SKSE::log::info("Kinship window: {} of {} children have a SeverActions portrait", found, wanted.size());
+                } catch (const std::exception& e) {
+                    SKSE::log::warn("Kinship window: the portraits could not be read ({})", e.what());
+                }
+                if (SUCCEEDED(com)) {
+                    CoUninitialize();
+                }
+            }).detach();
+        }
 
         void SendSnapshot() {
             Send(UiMain::Snapshot());
@@ -223,6 +286,16 @@ namespace Kinship::Ui {
                 SaveTheme();
                 return;
             }
+            if (msg.value("do", std::string{}) == "faces") {
+                SendFaces(msg);
+                return;
+            }
+            if (msg.value("do", std::string{}) == "portrait") {
+                const auto id = msg.value("id", 0);
+                Send({ { "type", "portrait" }, { "id", id },
+                       { "src", Portraits::DataUrlOf(static_cast<std::uint32_t>(id)) } });
+                return;
+            }
             UiMain::Run(msg);
         }
 
@@ -235,16 +308,6 @@ namespace Kinship::Ui {
             if (g_asking < 0) {
                 Hide();
             }
-        }
-
-        struct Posted {
-            void (*fn)(const std::string&);
-            std::string text;
-        };
-
-        void RunPosted(void* a_user) {
-            std::unique_ptr<Posted> posted{ static_cast<Posted*>(a_user) };
-            posted->fn(posted->text);
         }
 
         void OnPageCall(API::ViewId, const char* a_argument, void* a_user) {

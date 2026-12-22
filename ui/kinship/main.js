@@ -173,6 +173,58 @@
     return sorted(snap.children.filter(function (c) { return matches(c, q); }));
   }
 
+  // --- SeverActions' portraits ------------------------------------------------
+
+  // By reference id: a face for the list, the whole portrait for the detail
+  // pane. '' is an answer (no portrait), undefined is not asked yet. Both are
+  // asked again each time the window opens, because SeverActions may have
+  // photographed someone since. No answer at all leaves the initials.
+  var faces = {}, portraits = {}, asked = {};
+
+  function refOf(c) { return c.hasBody && c.refId && c.refId !== -1 ? c.refId : 0; }
+
+  function askFaces() {
+    var ids = snap.children.map(refOf).filter(function (id) { return id && !asked[id]; });
+    if (!ids.length) { return; }
+    ids.forEach(function (id) { asked[id] = true; });
+    call('snkinAction', { do: 'faces', ids: ids });
+  }
+
+  function avatar(c) {
+    var src = faces[refOf(c)];
+    return '<span class="avatar h" data-ref="' + refOf(c) + '">' +
+      (src ? '<img src="' + esc(src) + '" alt="">' : esc((c.name || '?').charAt(0))) + '</span>';
+  }
+
+  // Patches the picture in place: the pane is not drawn again, so a name being
+  // typed keeps its cursor.
+  function paintPortrait(id) {
+    var box = $('detail-portrait');
+    if (!box || !id || box.getAttribute('data-ref') !== String(id)) { return; }
+    var src = portraits[id];
+    box.hidden = !src;
+    box.innerHTML = src ? '<img src="' + esc(src) + '" alt="">' : '';
+  }
+
+  function askPortrait(id) {
+    if (!id || portraits[id] !== undefined) { return; }
+    portraits[id] = '';
+    call('snkinAction', { do: 'portrait', id: id });
+  }
+
+  function pictures(msg) {
+    if (msg.type === 'portrait') {
+      portraits[msg.id] = msg.src || '';
+      paintPortrait(msg.id);
+      return;
+    }
+    (msg.items || []).forEach(function (it) {
+      faces[it.id] = it.src || '';
+      var at = it.src && document.querySelector('#list .avatar[data-ref="' + it.id + '"]');
+      if (at) { at.innerHTML = '<img src="' + esc(it.src) + '" alt="">'; }
+    });
+  }
+
   // --- the frame -----------------------------------------------------------
 
   function setTab(t) {
@@ -287,7 +339,7 @@
     list.innerHTML = shown.map(function (c) {
       var sub = [stageName(c.stage), parentsLine(c)].filter(Boolean).join(' \u00b7 ');
       return '<button type="button" class="row' + (c.i === selected ? ' on' : '') + '" data-i="' + c.i + '">' +
-        '<span class="avatar h">' + esc((c.name || '?').charAt(0)) + '</span>' +
+        avatar(c) +
         '<span class="row-text"><span class="row-name">' + esc(c.name) + '</span>' +
         '<span class="row-sub">' + esc(sub) + '</span></span>' + flags(c) + '</button>';
     }).join('');
@@ -351,7 +403,8 @@
     var eyebrow = [c.gender || 'child', c.takenIn ? 'taken in' : (c.source ? 'born into the family' : '')].filter(Boolean).join(' \u00b7 ');
     var w = !snap.writable ? ' disabled' : '';
 
-    var html = '<div class="eyebrow">' + esc(eyebrow) + ' <span class="faint">\u00b7 record ' + c.i + '</span></div>' +
+    var ref = refOf(c);
+    var html = '<div class="detail-head"><div class="detail-title"><div class="eyebrow">' + esc(eyebrow) + ' <span class="faint">\u00b7 record ' + c.i + '</span></div>' +
       '<h2 class="detail-name">' + esc(c.name) + '</h2>' +
       '<div class="detail-meta">' + esc(meta) + ' ' + flags(c) + '</div>';
 
@@ -361,6 +414,8 @@
     if (c.hasBody && !c.home) {
       html += '<p class="hint warn">No home is recorded, so Send home has nowhere to send them. They inherit their mother\'s when she has one, or stand where they should live and use Set home here.</p>';
     }
+
+    html += '</div><div class="detail-portrait" id="detail-portrait" data-ref="' + ref + '" hidden></div></div>';
 
     html += '<div class="section-title h">Record</div><div class="form-grid">' +
       '<div class="k">Name</div><div><input class="input" id="d-name" maxlength="40" spellcheck="false" value="' + esc(d.name) + '"' + w + '></div>' +
@@ -392,6 +447,8 @@
         'Remove this record from the family. Reversible: forgotten records are under Records.') + '</div>';
     }
     box.innerHTML = html;
+    askPortrait(ref);
+    paintPortrait(ref);
   }
 
   function onDetail(ev) {
@@ -789,6 +846,7 @@
   }
 
   window.snkinMain = {
+    pictures: pictures,
     receive: function (msg) {
       var opening = !!msg.open;
       snap = msg;
@@ -800,6 +858,8 @@
         tab = 'children';
         draft = null;
         confirming = null;
+        portraits = {};
+        asked = {};
         $('search').value = '';
         // Open on the child under the crosshair, when it is one.
         if (snap.target && snap.target.kind === 'child') { selected = snap.target.index; }
@@ -813,6 +873,7 @@
         if (draft && !draft.touched) { draft = null; }
         render();
       }
+      askFaces();
       if (!$('settings').hidden) { renderSwatches(); }
     }
   };
