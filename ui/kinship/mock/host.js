@@ -35,10 +35,11 @@
 
   function snapshot(open) {
     return JSON.stringify({ type: 'snapshot', open: !!open, version: '1.13.0', loaded: true, error: '', writable: true,
-      now: now, children: children, forgotten: forgotten, people: people, target: target,
+      sort: sort, now: now, children: children, forgotten: forgotten, people: people, target: target,
       theme: document.documentElement.getAttribute('data-theme') || 'hearth' });
   }
 
+  var sort = 'oldest';
   var changed = false;
   function byIndex(i) { return children.filter(function (c) { return c.i === i; })[0]; }
   function person(id) { return people.filter(function (p) { return p.id === id; })[0]; }
@@ -76,6 +77,9 @@
         window.snkinReceive(JSON.stringify({ type: 'theme', theme: r.theme }));
         return;
       } else if (r.do === 'scale') {
+        return;
+      } else if (r.do === 'sort') {
+        sort = r.sort;
         return;
       }
       changed = true;

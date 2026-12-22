@@ -67,6 +67,7 @@
   var snap = null;            // the latest snapshot
   var tab = 'children';
   var selected = -1;          // roster index shown in the detail pane
+  var sort = 'oldest';        // the list's order; the DLL keeps the choice
   var draft = null;           // unsaved edits to the selected child
   var confirming = null;      // the action key awaiting its second click
   var adoptForm = { stage: -1, kind: 2, hex: '' };
@@ -154,6 +155,27 @@
   }
 
   function query() { return $('search').value.trim().toLowerCase(); }
+
+  // OLDEST IS BY LIFE STAGE, THEN BY BIRTH. Everyone recorded when Kinship was
+  // first installed shares one birth date, so the date alone would put an
+  // adolescent among the adults. A stage of -1 has not been worked out yet and
+  // counts as newborn. The roster's own order settles ties.
+  var SORTS = [['oldest', 'Oldest first'], ['newest', 'Newest first'], ['name', 'Name, A to Z']];
+
+  function byAge(a, b) {
+    return Math.max(b.stage, 0) - Math.max(a.stage, 0) || a.born - b.born || a.i - b.i;
+  }
+
+  function sorted(children) {
+    return children.slice().sort(
+      sort === 'name' ? function (a, b) { return String(a.name).localeCompare(String(b.name)) || byAge(a, b); } :
+      sort === 'newest' ? function (a, b) { return byAge(b, a); } : byAge);
+  }
+
+  function shownChildren() {
+    var q = query();
+    return sorted(snap.children.filter(function (c) { return matches(c, q); }));
+  }
 
   // --- the frame -----------------------------------------------------------
 
@@ -256,7 +278,9 @@
   function renderList() {
     var q = query();
     var list = $('list');
-    var shown = snap.children.filter(function (c) { return matches(c, q); });
+    var shown = shownChildren();
+    $('list-count').textContent = (q ? shown.length + ' of ' : '') + snap.children.length + (snap.children.length === 1 ? ' child' : ' children');
+    $('sort-label').textContent = SORTS.filter(function (s) { return s[0] === sort; })[0][1];
     if (selected < 0 || !child(selected)) {
       selectChild(shown.length ? shown[0].i : -1);
     }
@@ -608,6 +632,7 @@
     var pop = $('popover');
     var r = anchor.getBoundingClientRect();
     pop.hidden = false;
+    pop.classList.toggle('popover-sm', !!pop.querySelector('[data-sort]'));
     var h = pop.offsetHeight, wdt = pop.offsetWidth;
     var top = r.bottom + 4;
     if (top + h > window.innerHeight - 8) { top = Math.max(8, r.top - h - 4); }
@@ -642,6 +667,26 @@
     $('pop-filter').focus();
   }
 
+  function toggleSortPopover() {
+    var pop = $('popover');
+    if (!pop.hidden && pop.querySelector('[data-sort]')) { closePopover(); return; }
+    closePopover();
+    pop.innerHTML = '<div class="pop-list">' + SORTS.map(function (s) {
+      return '<button type="button" class="pop-opt' + (s[0] === sort ? ' on' : '') + '" data-sort="' + s[0] + '">' + s[1] + '</button>';
+    }).join('') + '</div>';
+    pop.onclick = function (ev) {
+      var b = ev.target.closest('[data-sort]');
+      if (!b) { return; }
+      sort = b.getAttribute('data-sort');
+      closePopover();
+      call('snkinAction', { do: 'sort', sort: sort });
+      renderList();
+      renderDetail();
+      $('list').scrollTop = 0;
+    };
+    placePopover($('sort-btn'));
+  }
+
   function openParentPopover(anchor, person) {
     var pop = $('popover');
     var role = person.sex === 0 ? 'father' : 'mother';
@@ -649,7 +694,7 @@
     var pick = -1;
     var draw = function () {
       pop.innerHTML = '<div class="pop-title h">' + esc(person.name) + ' is the ' + role + ' of\u2026</div>' +
-        '<div class="pop-list">' + snap.children.map(function (c) {
+        '<div class="pop-list">' + sorted(snap.children).map(function (c) {
           var cur = c[role].name ? ' <span class="faint">now ' + esc(c[role].name) + '</span>' : '';
           return '<button type="button" class="pop-opt' + (c.i === pick ? ' on' : '') + '" data-child="' + c.i + '">' + esc(c.name) + cur + '</button>';
         }).join('') + '</div>' +
@@ -755,6 +800,7 @@
       snap.forgotten = snap.forgotten || [];
       snap.people = snap.people || [];
       if (opening) {
+        if (SORTS.some(function (s) { return s[0] === msg.sort; })) { sort = msg.sort; }
         tab = 'children';
         draft = null;
         confirming = null;
@@ -798,6 +844,7 @@
   $('size-reset').addEventListener('click', function () { setSize(100); });
   $('close-btn').addEventListener('click', close);
   $('target').addEventListener('click', onTarget);
+  $('sort-btn').addEventListener('click', toggleSortPopover);
   $('list').addEventListener('click', function (ev) {
     var b = ev.target.closest('.row');
     if (!b) { return; }
@@ -827,7 +874,7 @@
 
   // A click anywhere else closes a popover or the settings.
   document.addEventListener('mousedown', function (ev) {
-    if (!$('popover').hidden && !ev.target.closest('#popover') && !ev.target.closest('[data-pick],[data-add-pick],[data-t]')) {
+    if (!$('popover').hidden && !ev.target.closest('#popover') && !ev.target.closest('[data-pick],[data-add-pick],[data-t],#sort-btn')) {
       closePopover();
     }
     if (!$('settings').hidden && !ev.target.closest('#settings') && !ev.target.closest('#settings-btn')) {
@@ -841,8 +888,7 @@
     var tag = (document.activeElement && document.activeElement.tagName) || '';
     if (tag === 'INPUT' || tag === 'TEXTAREA') { return; }
     if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') { return; }
-    var q = query();
-    var shown = snap.children.filter(function (c) { return matches(c, q); });
+    var shown = shownChildren();
     var at = -1;
     for (var k = 0; k < shown.length; k++) { if (shown[k].i === selected) { at = k; } }
     var next = shown[Math.max(0, Math.min(shown.length - 1, at + (ev.key === 'ArrowDown' ? 1 : -1)))];
