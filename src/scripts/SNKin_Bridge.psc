@@ -4855,38 +4855,11 @@ Function RenameChildRecord(Int aiIdx, String asNewName) Global
     EndIf
 EndFunction
 
-String Function NamesFile() Global
-    { Our own name pools. NOT Fertility Mode's file.
-
-      FMR keeps its list at StorageUtilData/FertilityModeNames.json and reads it
-      through JContainers, as two flat arrays - "Male" and "Female" - with a
-      comment in its own source noting it dropped race-specific keys for
-      simplicity. Two reasons not to read it directly: it would add JContainers
-      as a dependency this mod does not otherwise need, and its top-level arrays
-      are not in PapyrusUtil's typed-bucket layout, so JsonUtil cannot see them.
-
-      So the pools are ours, seeded FROM FMR's 301 names as the fallback and
-      extended with the race-specific lists it does not have. Anyone can add
-      more by editing the file; nothing here is compiled in.
-
-      NO LEADING "../". JsonUtil resolves every path against the
-      StorageUtilData folder, which is where this file ships and where
-      StoreFile() already points without a prefix. This read "../SNKin_Names"
-      from 1.5.0 until the first birth that actually used it: that resolves one
-      directory up, finds nothing, and every pool comes back empty - which the
-      caller
-      correctly treats as "offer a text field instead". The feature looked
-      switched off for two months because its failure mode is the behaviour of
-      being switched off. }
-    Return "SNKin_Names"
-EndFunction
-
 String Function RaceKey(Actor akWho) Global
     { A race name folded into a lookup key: "Dark Elf" -> "darkelf".
 
-      Returns "" when there is nothing to fold, and the caller then falls back
-      to the flat pool - which is the same behaviour as a race that simply has
-      no list of its own. }
+      Returns "" when there is nothing to fold, and the naming box then puts
+      no race first - the same as a race that has no list of its own. }
     If akWho == None
         Return ""
     EndIf
@@ -4959,169 +4932,6 @@ String Function ToLower(String asText) Global
         i += 1
     EndWhile
     Return out
-EndFunction
-
-String Function PoolScratch() Global
-    { Where the assembled name list is built.
-
-      A SEPARATE FILE, AND NEVER SAVED. JsonUtil keeps a document in memory and
-      writes it only on Save(), which nothing here calls for this one - so the
-      scratch never reaches disk. Kept out of the parentage store anyway, so
-      that a stray Save somewhere else could not drop three hundred names into
-      the file the roster lives in. }
-    Return "SNKin_NamePool"
-EndFunction
-
-Int Function AddPoolInto(String asKey) Global
-    { Copies one of the names file's lists into the scratch, skipping names the
-      family already uses. Returns the scratch's size afterwards.
-
-      allowDuplicate = False IS THE DEDUPE. JsonUtil refuses a repeat, so the
-      eleven names that genuinely appear in both a race list and the general
-      pool land once, in whichever position they reached first - which is what
-      makes the priority ordering hold. }
-    Int n = JsonUtil.StringListCount(NamesFile(), asKey)
-    Int i = 0
-    While i < n
-        String nm = JsonUtil.StringListGet(NamesFile(), asKey, i)
-        If nm != "" && JsonUtil.StringListFind(StoreFile(), "roster", nm) < 0
-            JsonUtil.StringListAdd(PoolScratch(), "pool", nm, False)
-        EndIf
-        i += 1
-    EndWhile
-    Return JsonUtil.StringListCount(PoolScratch(), "pool")
-EndFunction
-
-Int Function BuildNamePool(String asMotherRace, String asFatherRace, Int aiSex) Global
-    { EVERY name, with the parents' races at the top.
-
-      RETURNS A COUNT AND FILLS THE SCRATCH, rather than returning the array.
-      That shape exists because of a Papyrus rule this code broke twice:
-
-          PAPYRUS HAS NO None ARRAY.
-
-      `Return None` from a String[] function, and `If someArray == None`, both
-      raise "Cannot cast from None to String[]" at RUNTIME and leave a value
-      that is not an array. It compiles silently - the compiler accepts both -
-      and the only trace is Papyrus.0.log, which this mod does not read. The
-      1.7.2 pool used None as "no list here" and every downstream merge then
-      operated on garbage; 305 names arrived as nothing. The 1.7.3 guards
-      tested `== None`, which is the same error, so they could never have
-      helped.
-
-      So no array is ever built, compared or returned here. JsonUtil assembles
-      the list in its own document and the caller asks for the array only once
-      it knows the count is above zero - at which point the array is real.
-
-      THE RACE LISTS FILTERED THE MENU AND THAT WAS WRONG. Offering only
-      "woodelf.female" meant sixteen choices out of three hundred and five, and
-      no way from inside the game to reach the rest - the player's child, the
-      player's decision, and a list that had already made it for them. A race
-      is a sensible DEFAULT to put first; it is not a rule about what a parent
-      may call their own child.
-
-      THE RACE LISTS FILTERED THE MENU AND THAT WAS WRONG. Offering only
-      "woodelf.female" meant sixteen choices out of three hundred and five, and
-      no way from inside the game to reach the rest - the player's child, the
-      player's decision, and a list that had already made it for them. A race
-      is a sensible DEFAULT to put first; it is not a rule about what a parent
-      may call their own child.
-
-      ORDER, NOT EXCLUSION: the mother's race, then the father's when it
-      differs, then the general pool, then every other race list. The first
-      sixteen entries are the ones most likely to be wanted and the remaining
-      two hundred and ninety are a scroll away.
-
-      DEDUPED, BECAUSE THE POOLS GENUINELY OVERLAP - measured, not assumed:
-      eleven names appear in both a race list and the general pool (Servius,
-      Tiberius, Frida, Junia and the rest). A list that repeats itself looks
-      broken.
-
-      NAMES ALREADY IN THE FAMILY NEVER ENTER. The roster is keyed by name, so
-      a repeat cannot be stored - and the picker used to discover that only
-      after the player had chosen, returning "" at a point where the caller
-      could not tell a duplicate pick from a declined box. The player got
-      "Haelga's son" for answering the question.
-
-      The tail keeps FILE ORDER rather than being alphabetised. Someone
-      scrolling this is browsing for a name they like, not looking up one they
-      already know, and the file groups names by culture - which is the more
-      useful grouping for browsing. Alphabetising would shuffle Nord, Imperial
-      and Breton names into each other for no gain. }
-    String sex = "male"
-    If aiSex == 1
-        sex = "female"
-    EndIf
-
-    JsonUtil.StringListClear(PoolScratch(), "pool")
-
-    Int size = AddPoolInto(asMotherRace + "." + sex)
-    Diag(LOG_DEBUG(), "NamePool: '" + asMotherRace + "." + sex + "' -> " + size)
-    If asFatherRace != "" && asFatherRace != asMotherRace
-        size = AddPoolInto(asFatherRace + "." + sex)
-        Diag(LOG_DEBUG(), "NamePool: +'" + asFatherRace + "." + sex + "' -> " + size)
-    EndIf
-    size = AddPoolInto(sex)
-    Diag(LOG_DEBUG(), "NamePool: +'" + sex + "' -> " + size)
-
-    ; EVERY remaining race list, so nothing in the file is unreachable. A list
-    ; added by a player - the file is explicitly theirs to extend - shows up
-    ; here without this function having to learn its name, as long as it is
-    ; keyed "<race>.<sex>" like the shipped ones.
-    String[] races = RaceKeys()
-    Int i = 0
-    While i < races.Length
-        If races[i] != asMotherRace && races[i] != asFatherRace
-            size = AddPoolInto(races[i] + "." + sex)
-        EndIf
-        i += 1
-    EndWhile
-    Diag(LOG_DEBUG(), "NamePool: +every other race -> " + size)
-
-    If size <= 0
-        ; SAID OUT LOUD, because the fallback is invisible. An empty pool sends
-        ; the caller to a text field, which is correct and is also exactly what
-        ; the player sees when the setting is off - so nothing in the game
-        ; separates "no names file" from "you did not ask for a list". The log
-        ; line is the only place that distinction can live.
-        Diag(LOG_WARN(), "No name pool in " + NamesFile() + " for '" + sex + \
-            "' or any race list - asking for a typed name instead. The file " + \
-            "belongs in StorageUtilData.")
-    EndIf
-    Return size
-EndFunction
-
-String[] Function NamePoolArray() Global
-    { The assembled list. ONLY call this when BuildNamePool returned above zero
-      - on an empty list JsonUtil has no array to hand back, and "no array" is
-      the exact thing Papyrus cannot represent. }
-    Return JsonUtil.StringListToArray(PoolScratch(), "pool")
-EndFunction
-
-String[] Function RaceKeys() Global
-    { The race keys the names file ships lists for.
-
-      A LITERAL LIST, and deliberately so: JsonUtil can count and read a list
-      it is handed a key for, but it cannot enumerate the keys in a file. The
-      alternative is a "races" index list inside the JSON, which is one more
-      thing that can disagree with the lists it names. Ten entries that change
-      about once never is the cheaper wrong-thing-to-maintain. }
-    String[] out = new String[10]
-    out[0] = "nord"
-    out[1] = "imperial"
-    out[2] = "redguard"
-    out[3] = "breton"
-    out[4] = "darkelf"
-    out[5] = "highelf"
-    out[6] = "woodelf"
-    out[7] = "orc"
-    out[8] = "argonian"
-    out[9] = "khajiit"
-    Return out
-EndFunction
-
-Bool Function NameFromList() Global
-    Return SkyrimNetApi.GetConfigBool(CFG(), "kinNameFromList", False)
 EndFunction
 
 Bool Function HasOStim() Global
@@ -5234,13 +5044,8 @@ Function PromptPendingNames() Global
                 JsonUtil.SetIntValue(StoreFile(), "child." + i + ".birthToast", 0)
             EndIf
             String given = ""
-            ; THE COUNT DECIDES, NOT THE ARRAY. Asking for the array first and
-            ; testing it for emptiness is what put a None array into circulation
-            ; twice - see BuildNamePool. Nothing reads NamePoolArray() until the
-            ; count says there is something in it.
-            Int poolN = 0
-            ; BOTH PARENTS' RACES, to order the list - it is no longer
-            ; filtered by either. Neither actor need be loaded; a race that
+            ; BOTH PARENTS' RACES, to order the names - none is left out for
+            ; its race. Neither actor need be loaded; a race that
             ; cannot be read just means that block does not come first.
             Actor mother = Game.GetFormEx( \
                 JsonUtil.GetIntValue(StoreFile(), "child." + i + ".motherId", 0)) as Actor
@@ -5249,8 +5054,7 @@ Function PromptPendingNames() Global
             ; KINSHIP'S OWN BOX FIRST (1.13), on its Magelight page: typing in
             ; any language, VR, and no dependence on a fertility mod's UI. It
             ; offers both at once - a field to type in, every name of the
-            ; parents' races, and the whole file to browse, race by race - so
-            ; kinNameFromList only decides what the fallback box below shows.
+            ; parents' races, and the whole file to browse, race by race.
             ; The DLL reads the names file itself: a name that passes through
             ; Papyrus takes whatever casing the game first saw that word in.
             ; It is given the roster, which knows names not yet on disk.
@@ -5262,14 +5066,7 @@ Function PromptPendingNames() Global
                     Return
                 EndIf
             EndIf
-            If NameFromList()
-                poolN = BuildNamePool(RaceKey(mother), RaceKey(father), ChildSex(i))
-            EndIf
-            If poolN > 0
-                given = SNKin_Picker.AskChildNameFromList(word, mum, NamePoolArray())
-            Else
-                given = SNKin_Picker.AskChildName(word, mum)
-            EndIf
+            given = SNKin_Picker.AskChildName(word, mum)
             If given != ""
                 RenameChildRecord(i, given)
                 Diag(LOG_INFO(), "Named " + mum + "'s " + word + " " + given + ".")

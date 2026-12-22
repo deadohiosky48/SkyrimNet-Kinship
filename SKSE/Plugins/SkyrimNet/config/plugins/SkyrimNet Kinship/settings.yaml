@@ -76,17 +76,6 @@ kinStageMax: "Adult"
 # FERTILITY MODE ONLY. Beeing Female runs its own childhood well, so this mod
 # stays out of it and consumes its stages instead.
 kinStageConfiscate: false
-# Naming. OFF = type a name; ON = pick from a list.
-#
-# Pools live in StorageUtilData/SNKin_Names.json, in PapyrusUtil's own format so
-# no JContainers is needed. Lookup is "<race>.<sex>" then plain "<sex>", so a
-# race with no list of its own still gets a full pool rather than an empty menu.
-#
-# The general pools are FMR's 301 names, copied rather than read: its file is
-# two flat top-level arrays that JsonUtil cannot see, and reading it would mean
-# depending on JContainers for one lookup. The per-race lists are ours - FMR
-# dropped race-specific keys, as its own source comments.
-kinNameFromList: false
 
 # Size. One child body serves every age in Skyrim, so toddler, child and
 # adolescent look identical - scale is the only way to separate them without

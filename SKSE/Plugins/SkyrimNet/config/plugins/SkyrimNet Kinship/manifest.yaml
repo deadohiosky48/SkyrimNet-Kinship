@@ -1,6 +1,6 @@
 plugin:
   name: "SkyrimNet Kinship"
-  version: "1.13.0-dev12"
+  version: "1.13.0-dev13"
   description: "Makes parentage permanent and visible to SkyrimNet — a child knows who its parents are, and a mother never forgets the child she bore. Works with Fertility Mode Reloaded, Fertility Mode v3 and Beeing Female NG, and with adopted children on their own."
   icon: "🍼"
 
@@ -130,13 +130,6 @@ schema:
       path: "kinStageConfiscate"
       type: "bool"
       description: "PERMANENT, AND OFF BY DEFAULT. This setting does NOT switch life stages on or off - it only decides who owns the birth. Life stages, sizing, the character bios and the Kinship window all work whether this is on or off. On, this mod records the birth the moment labour happens, takes the baby item so Fertility Mode never matures the child on its own timer, chooses the child's sex, asks you to name them, and gives them a body when they reach toddler. Off, Fertility Mode matures and spawns the child at its own Baby Duration, and this mod first sees that child on the day it appears - so its stage clock starts about ten days late and the newborn and infant stages are skipped, because a walking child already exists by then. THIS CANNOT BE UNDONE for a birth already taken - turning it back off does not return the item, and Fertility Mode will not spawn a child it no longer has a timer for. Only applies to Fertility Mode; Beeing Female runs its own childhood and this mod stays out of it."
-      defaultValue: false
-      category: "Life Stages"
-
-    - name: "Pick Names From A List"
-      path: "kinNameFromList"
-      type: "bool"
-      description: "Only for the fallback naming box, Fertility Mode's, used when Kinship's own cannot open. Kinship's own naming box always lets you type a name, offers every name of the parents' races, and lists the rest to browse. In the fallback box: offer a list of names to choose from instead of a text field. Off by default, which asks you to type. The list holds EVERY name in the file - about 300 - ordered rather than filtered: the mother's race first, then the father's when it differs, then every other race. A race is a sensible default to put at the top, not a rule about what you may call your own child. Names already used by one of your children are left out of the list entirely, because the family roster is keyed by name and a repeat could not be stored. Names live in Data/SKSE/Plugins/StorageUtilData/SNKin_Names.json and can be edited or extended freely - many are seeded from Fertility Mode's own list, and a list you add yourself appears in Kinship's own naming box as long as it is keyed <race>.male or <race>.female, or plain male or female for names of no particular race."
       defaultValue: false
       category: "Life Stages"
 

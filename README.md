@@ -57,7 +57,10 @@ with it. The new key works a few seconds after you save.
 
 **Naming a newborn:** a box opens when Kinship has a birth to name. Type a name,
 pick one from the parents' races, or browse every name by race. This needs
-*Take Fertility Mode's Baby Item*, below; without it, Fertility Mode asks.
+*Take Fertility Mode's Baby Item*, below; without it, Fertility Mode asks. To add
+names of your own, edit `Data/SKSE/Plugins/StorageUtilData/SNKin_Names.json`:
+lists are named `<race>.male` and `<race>.female`, or plain `male` and `female`
+for names of no particular race.
 
 **Updating from 1.12 or earlier?** The window replaces both the F1 panel and the
 old hotkey menu. If you had changed the hotkey, it goes back to Left Shift + 9
