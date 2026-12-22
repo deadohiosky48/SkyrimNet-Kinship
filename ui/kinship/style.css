@@ -6,11 +6,11 @@
 .suggest { margin-top: var(--space-4); }
 /* Both lists scroll inside the box, which has to fit the screen at any Size. */
 .name-scroll { max-height: min(19rem, 36vh); overflow-y: auto; padding-right: var(--space-2); }
-.name-race { padding: var(--space-3) 0 var(--space-2); color: var(--muted); }
-.name-race:first-child { padding-top: 0; }
+.name-race { margin: var(--space-5) 0 var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--faint); color: var(--muted); }
+.name-race:first-child { margin-top: 0; }
 .all-names { margin-top: var(--space-4); }
 .name-list { margin-top: var(--space-3); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel-2); }
-.name-list .name-race { padding-left: 0.5rem; }
+.name-list .name-race { margin-bottom: var(--space-2); padding-left: 0.5rem; }
 .name-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; }
 .name-opt {
   cursor: pointer; text-align: left; background: none; border: 1px solid transparent; border-radius: var(--radius-sm);
