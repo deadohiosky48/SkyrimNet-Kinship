@@ -66,12 +66,13 @@
   flex: 1; min-width: 0; overflow-y: auto; padding: var(--space-5) var(--space-6);
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
 }
-/* The name on the left, SeverActions' portrait on the right, as in
-   Relationships. The cutout is transparent, so it stands on a lit ground. */
-.detail-head { display: flex; align-items: flex-start; gap: var(--space-5); }
-.detail-title { flex: 1; min-width: 0; }
+/* The name and the record on the left, SeverActions' portrait beside them both
+   on the right. The cutout is transparent, so it stands on a lit ground. */
+.detail-top { display: flex; align-items: flex-start; gap: var(--space-5); }
+.detail-main { flex: 1; min-width: 0; }
+.detail-main .form-grid { grid-template-columns: 5rem minmax(0, 1fr); }
 .detail-portrait {
-  flex: none; width: 8.8rem; height: 11rem; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--line);
+  flex: none; width: 9rem; height: 11.25rem; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--line);
   background: radial-gradient(ellipse at 50% 30%, var(--accent-soft), transparent 65%), linear-gradient(180deg, var(--surface-hi), var(--panel));
 }
 .detail-portrait[hidden] { display: none; }

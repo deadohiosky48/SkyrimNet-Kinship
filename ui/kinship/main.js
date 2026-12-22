@@ -404,7 +404,7 @@
     var w = !snap.writable ? ' disabled' : '';
 
     var ref = refOf(c);
-    var html = '<div class="detail-head"><div class="detail-title"><div class="eyebrow">' + esc(eyebrow) + ' <span class="faint">\u00b7 record ' + c.i + '</span></div>' +
+    var html = '<div class="detail-top"><div class="detail-main"><div class="eyebrow">' + esc(eyebrow) + ' <span class="faint">\u00b7 record ' + c.i + '</span></div>' +
       '<h2 class="detail-name">' + esc(c.name) + '</h2>' +
       '<div class="detail-meta">' + esc(meta) + ' ' + flags(c) + '</div>';
 
@@ -414,8 +414,6 @@
     if (c.hasBody && !c.home) {
       html += '<p class="hint warn">No home is recorded, so Send home has nowhere to send them. They inherit their mother\'s when she has one, or stand where they should live and use Set home here.</p>';
     }
-
-    html += '</div><div class="detail-portrait" id="detail-portrait" data-ref="' + ref + '" hidden></div></div>';
 
     html += '<div class="section-title h">Record</div><div class="form-grid">' +
       '<div class="k">Name</div><div><input class="input" id="d-name" maxlength="40" spellcheck="false" value="' + esc(d.name) + '"' + w + '></div>' +
@@ -429,6 +427,9 @@
     html += '<div class="actions">' +
       '<button type="button" class="btn btn-primary" data-do="save"' + (isDirty && snap.writable ? '' : ' disabled') + '>Save changes</button>' +
       (isDirty ? '<button type="button" class="btn btn-quiet" data-do="discard">Discard</button>' : '') + '</div>';
+
+    // Beside the name and the form both, so a tall picture leaves no gap.
+    html += '</div><div class="detail-portrait" id="detail-portrait" data-ref="' + ref + '" hidden></div></div>';
 
     if (snap.writable) {
       html += '<div class="section-title h">In the world</div><div class="actions">';
