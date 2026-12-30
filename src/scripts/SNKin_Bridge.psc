@@ -5305,8 +5305,12 @@ Bool Function LowerHomePriority(Actor akKid) Global
 
       ONLY WHERE ONE IS ON: a child let go to follow the player has none, and
       must not get it back here. The mark is on the actor, in the same co-save
-      as the overrides, so an older save is put right again when it loads. }
-    If akKid == None || StorageUtil.GetIntValue(akKid, "SNKin_HomePriority", 0) == HOME_PRIORITY()
+      as the overrides, so an older save is put right again when it loads.
+
+      NEVER BOTH. Many carry the unanchored pin from an early build under the
+      anchored one: harmless at 99 under 100, but a tie at one priority, and
+      then which of them runs is down to the order they were added in. }
+    If akKid == None || StorageUtil.GetIntValue(akKid, "SNKin_HomePackage", 0) == HOME_PRIORITY()
         Return False
     EndIf
     Bool changed = False
@@ -5316,11 +5320,11 @@ Bool Function LowerHomePriority(Actor akKid) Global
         changed = True
     EndIf
     Package stay = StayPackage()
-    If stay != None && ActorUtil.RemovePackageOverride(akKid, stay)
+    If stay != None && ActorUtil.RemovePackageOverride(akKid, stay) && !changed
         ActorUtil.AddPackageOverride(akKid, stay, HOME_PRIORITY(), 0)
         changed = True
     EndIf
-    StorageUtil.SetIntValue(akKid, "SNKin_HomePriority", HOME_PRIORITY())
+    StorageUtil.SetIntValue(akKid, "SNKin_HomePackage", HOME_PRIORITY())
     Return changed
 EndFunction
 
@@ -5647,8 +5651,13 @@ Bool Function AnchorAtHome(Int aiIdx, Actor akKid, ObjectReference akAt = None) 
     ; FLAGS 1 is SeverActions' choice for its own home sandbox. The priority is
     ; low on purpose: see HOME_PRIORITY.
     ActorUtil.RemovePackageOverride(akKid, pkg)
+    ; The unanchored pin comes off, or the two would tie (LowerHomePriority).
+    Package pin = StayPackage()
+    If pin != None
+        ActorUtil.RemovePackageOverride(akKid, pin)
+    EndIf
     ActorUtil.AddPackageOverride(akKid, pkg, HOME_PRIORITY(), 1)
-    StorageUtil.SetIntValue(akKid, "SNKin_HomePriority", HOME_PRIORITY())
+    StorageUtil.SetIntValue(akKid, "SNKin_HomePackage", HOME_PRIORITY())
     akKid.EvaluatePackage()
     ; SAY SO, PER CHILD. Yrsa was sent home on her own, with a correct anchor,
     ; and came back running Fertility Mode's travel package - and there was no
@@ -5723,6 +5732,10 @@ Function PinAtHome(Actor akKid) Global
     ; Removed first so re-sending a child re-anchors them here rather than
     ; stacking a second override that still points at the old spot.
     ActorUtil.RemovePackageOverride(akKid, stay)
+    Package anchored = AnchoredStayPackage()
+    If anchored != None
+        ActorUtil.RemovePackageOverride(akKid, anchored)
+    EndIf
     ; WHAT IT HAS TO BEAT, and why a low priority is enough (HOME_PRIORITY).
     ;
     ; The engine told us what we are fighting. A package diagnostic run against
@@ -5737,7 +5750,7 @@ Function PinAtHome(Actor akKid) Global
     ; which puts them in a quest ALIAS, and an alias package outranks an actor's
     ; base packages. That is the mechanism that works.
     ActorUtil.AddPackageOverride(akKid, stay, HOME_PRIORITY(), 0)
-    StorageUtil.SetIntValue(akKid, "SNKin_HomePriority", HOME_PRIORITY())
+    StorageUtil.SetIntValue(akKid, "SNKin_HomePackage", HOME_PRIORITY())
     akKid.EvaluatePackage()
     Diag(LOG_DEBUG(), "Pinned " + akKid.GetDisplayName() + " at " + \
         CellNameOf(akKid) + " (priority " + HOME_PRIORITY() + ", " + \
