@@ -365,9 +365,9 @@ Function RegisterEvents()
 EndFunction
 
 Event OnFollowerCalled(String asEventName, String asVerb, Float afArg, Form akWho)
-    { Lets go of one of ours the moment SeverActions calls them. Our home
-      package runs at priority 100 and outranks its follow package, so a grown
-      daughter made a companion stood in her mother's house. A dismissal is
+    { Lets go of one of ours the moment SeverActions calls them, so nothing of
+      ours pulls them home from the player's side: at its old priority our home
+      package kept a grown daughter in her mother's house. A dismissal is
       left to SeverActions, which sends a homed follower home itself. }
     Actor who = akWho as Actor
     If who == None || asVerb == "dismiss" || RosterIndexOf(who) < 0
@@ -5280,6 +5280,50 @@ Keyword Function AnchorKeyword() Global
     Return Game.GetFormFromFile(0x0005D5E7, "Skyrim.esm") as Keyword
 EndFunction
 
+Int Function HOME_PRIORITY() Global
+    { How high our home package stands among a child's package overrides.
+
+      LOW ON PURPOSE (1.13.1). It was 100, in the belief that it took that much
+      to beat Fertility Mode's travel package. It does not: PapyrusUtil weighs
+      priorities only between overrides, and any override, however low, runs
+      ahead of the packages an actor was made with. All 100 did was compete
+      with mods that send someone somewhere for a while. IntelEngine 4.3
+      travels at 100 and lingers at 90, and takes other overrides off first
+      only for some of its stories. At equal priority the last one added wins,
+      so ours could take a visitor back when it was put on again, and at 90
+      theirs always lost: someone who had arrived would head home at once.
+
+      30 is under IntelEngine (40 to 100) and SeverActions' follow and travel
+      (50 and up). When theirs comes off, ours is still there and they go back
+      to living at home. }
+    Return 30
+EndFunction
+
+Bool Function LowerHomePriority(Actor akKid) Global
+    { Puts a home package from before 1.13.1 back on at HOME_PRIORITY. True when
+      there was one to change.
+
+      ONLY WHERE ONE IS ON: a child let go to follow the player has none, and
+      must not get it back here. The mark is on the actor, in the same co-save
+      as the overrides, so an older save is put right again when it loads. }
+    If akKid == None || StorageUtil.GetIntValue(akKid, "SNKin_HomePriority", 0) == HOME_PRIORITY()
+        Return False
+    EndIf
+    Bool changed = False
+    Package anchored = AnchoredStayPackage()
+    If anchored != None && ActorUtil.RemovePackageOverride(akKid, anchored)
+        ActorUtil.AddPackageOverride(akKid, anchored, HOME_PRIORITY(), 1)
+        changed = True
+    EndIf
+    Package stay = StayPackage()
+    If stay != None && ActorUtil.RemovePackageOverride(akKid, stay)
+        ActorUtil.AddPackageOverride(akKid, stay, HOME_PRIORITY(), 0)
+        changed = True
+    EndIf
+    StorageUtil.SetIntValue(akKid, "SNKin_HomePriority", HOME_PRIORITY())
+    Return changed
+EndFunction
+
 Package Function AnchoredStayPackage() Global
     { Sandbox at my linked reference, radius 512. Vanilla, and UNCAPPED.
 
@@ -5383,6 +5427,7 @@ Function ReanchorAll() Global
     ; the reason.
     Int unset = 0
     Int reverted = 0
+    Int lowered = 0
     While i < n
         If JsonUtil.GetIntValue(StoreFile(), "child." + i + ".hidden", 0) != 1
             Actor kid = Game.GetFormEx(JsonUtil.GetIntValue(StoreFile(), \
@@ -5405,10 +5450,13 @@ Function ReanchorAll() Global
                     Package shipped = AnchoredStayPackage()
                     If shipped != None
                         ActorUtil.RemovePackageOverride(kid, shipped)
-                        ActorUtil.AddPackageOverride(kid, shipped, 100, 1)
+                        ActorUtil.AddPackageOverride(kid, shipped, HOME_PRIORITY(), 1)
                     EndIf
                     JsonUtil.SetIntValue(StoreFile(), "child." + i + ".wideSandbox", 0)
                     reverted += 1
+                EndIf
+                If LowerHomePriority(kid)
+                    lowered += 1
                 EndIf
                 Int mid = JsonUtil.GetIntValue(StoreFile(), "child." + i + ".anchorId", 0)
                 If mid == 0
@@ -5435,6 +5483,10 @@ Function ReanchorAll() Global
         Diag(LOG_WARN(), "Reverted " + reverted + " child(ren) from the " + \
             "wider-sandbox test build back to the shipped package. That test " + \
             "is over: with a working anchor the shipped package sandboxes fine.")
+    EndIf
+    If lowered > 0
+        Diag(LOG_INFO(), "Lowered the home package of " + lowered + " child(ren) to priority " + \
+            HOME_PRIORITY() + ", so a mod that sends them on a visit is not held up by it.")
     EndIf
     If done > 0 || dead > 0 || unset > 0
         Diag(LOG_INFO(), "Re-anchored " + done + " child(ren) after the load. " + \
@@ -5592,12 +5644,11 @@ Bool Function AnchorAtHome(Int aiIdx, Actor akKid, ObjectReference akAt = None) 
         Return False
     EndIf
 
-    ; PRIORITY 100, FLAGS 1 - copied from SeverActions rather than guessed.
-    ; Its own home sandbox uses exactly these when it has to beat a stubborn
-    ; package stack, and ours was sitting at 99 with flags 0 for no reason
-    ; better than that being the first thing tried.
+    ; FLAGS 1 is SeverActions' choice for its own home sandbox. The priority is
+    ; low on purpose: see HOME_PRIORITY.
     ActorUtil.RemovePackageOverride(akKid, pkg)
-    ActorUtil.AddPackageOverride(akKid, pkg, 100, 1)
+    ActorUtil.AddPackageOverride(akKid, pkg, HOME_PRIORITY(), 1)
+    StorageUtil.SetIntValue(akKid, "SNKin_HomePriority", HOME_PRIORITY())
     akKid.EvaluatePackage()
     ; SAY SO, PER CHILD. Yrsa was sent home on her own, with a correct anchor,
     ; and came back running Fertility Mode's travel package - and there was no
@@ -5606,7 +5657,7 @@ Bool Function AnchorAtHome(Int aiIdx, Actor akKid, ObjectReference akAt = None) 
     ; them rather than leaving it to be inferred from where she ended up.
     Diag(LOG_DEBUG(), "Anchored " + akKid.GetDisplayName() + " to " + \
         CellNameOf(marker) + " (" + ActorUtil.CountPackageOverride(akKid) + \
-        " override(s), priority 100).")
+        " override(s), priority " + HOME_PRIORITY() + ").")
     Return True
 EndFunction
 
@@ -5649,13 +5700,8 @@ Function PinAtHome(Actor akKid) Global
       the Blue Palace, Irgnir's House, Hendraheim or Myrwatch.
 
       So we out-rank it. A sandbox package anchored to the actor's own position
-      at the moment it starts, applied as a PapyrusUtil package override at a
-      priority above the base's - which is what TT_MARAS does for spouses, and
-      it works there.
-
-      PRIORITY 60. Overrides run highest-first and vanilla sandbox packages sit
-      well below this; leaving room above means a future higher-priority need
-      does not have to renumber anything.
+      at the moment it starts, applied as a PapyrusUtil package override -
+      which is what TT_MARAS does for spouses, and it works there.
 
       SILENT NO-OP UNTIL THE PLUGIN CARRIES THE RECORD. Shipping this before
       the package exists costs one failed form lookup and changes nothing, so
@@ -5677,7 +5723,7 @@ Function PinAtHome(Actor akKid) Global
     ; Removed first so re-sending a child re-anchors them here rather than
     ; stacking a second override that still points at the old spot.
     ActorUtil.RemovePackageOverride(akKid, stay)
-    ; 99, NOT 60, AND THE NUMBER IS THE EXPERIMENT.
+    ; WHAT IT HAS TO BEAT, and why a low priority is enough (HOME_PRIORITY).
     ;
     ; The engine told us what we are fighting. A package diagnostic run against
     ; all thirty-two embodied children found fourteen of them running
@@ -5690,16 +5736,11 @@ Function PinAtHome(Actor akKid) Global
     ; The two children who were actually home were adopted through Hearthfire,
     ; which puts them in a quest ALIAS, and an alias package outranks an actor's
     ; base packages. That is the mechanism that works.
-    ;
-    ; Whether a PapyrusUtil override can reach that far up the stack is the one
-    ; thing nobody has measured. Its own documentation says priority runs 0-100
-    ; and the highest wins, so 60 was leaving forty points on the table for no
-    ; reason. If 99 still loses, the answer is not a bigger number - it is a
-    ; quest alias of our own, and we will know that rather than suspect it.
-    ActorUtil.AddPackageOverride(akKid, stay, 99, 0)
+    ActorUtil.AddPackageOverride(akKid, stay, HOME_PRIORITY(), 0)
+    StorageUtil.SetIntValue(akKid, "SNKin_HomePriority", HOME_PRIORITY())
     akKid.EvaluatePackage()
     Diag(LOG_DEBUG(), "Pinned " + akKid.GetDisplayName() + " at " + \
-        CellNameOf(akKid) + " (priority 99, " + \
+        CellNameOf(akKid) + " (priority " + HOME_PRIORITY() + ", " + \
         ActorUtil.CountPackageOverride(akKid) + " override(s) on them now).")
 EndFunction
 
