@@ -206,9 +206,9 @@
 {% endif %}
 {% else %}
 {% if father != "" %}
-{{ me.name }} is {% if mother_known == 1 and f_took and m_took %}the adopted child of {{ father }} and {{ mother }}{% else %}{{ father }}'s {% if f_took %}adopted {% endif %}child{% if mother_known == 1 %}{% if not f_took and not m_took %} by {{ mother }}{% else %} and {{ mother }}'s {% if m_took %}adopted {% endif %}child{% endif %}{% endif %}{% endif %}{% if default(kin.stage, "") != "" and default(kin.stageNum, 5) < 5 %}, a {{ kin.stage }}{% endif %}.
+{{ me.name }} is {% if mother_known == 1 and f_took and m_took %}the adopted child of {{ father }} and {{ mother }}{% else %}{{ father }}'s {% if f_took %}adopted {% endif %}child{% if mother_known == 1 %}{% if not f_took and not m_took %} by {{ mother }}{% else %} and {{ mother }}'s {% if m_took %}adopted {% endif %}child{% endif %}{% endif %}{% endif %}{% if default(kin.stage, "") != "" and default(kin.stageNum, 5) < 5 %}, a{% if kin.stageNum == 1 or kin.stageNum == 4 %}n{% endif %} {{ kin.stage }}{% endif %}.
 {% elif mother_known == 1 %}
-{{ me.name }} is {{ mother }}'s {% if m_took %}adopted {% endif %}child{% if default(kin.stage, "") != "" and default(kin.stageNum, 5) < 5 %}, a {{ kin.stage }}{% endif %}.
+{{ me.name }} is {{ mother }}'s {% if m_took %}adopted {% endif %}child{% if default(kin.stage, "") != "" and default(kin.stageNum, 5) < 5 %}, a{% if kin.stageNum == 1 or kin.stageNum == 4 %}n{% endif %} {{ kin.stage }}{% endif %}.
 {% endif %}
 {% endif %}
 
@@ -247,7 +247,7 @@
 {% if k_took %}{% set ok_def = 2 %}{% else %}{% set ok_def = 1 %}{% endif %}
 {% set o_took = default(k.otherKind, ok_def) == 2 %}
 {% set other = default(k.otherParent, "") %}
-- **{{ default(k.name, "your child") }}**{% if default(k.gender, "") != "" %}, your {{ k.gender }}{% endif %}{% if k_took %}, whom you took in as your own{% elif default(k.relation, "") == "mother" %}, whom you bore{% elif default(k.relation, "") == "father" %}, whom you fathered{% endif %}{% if other != "" %}{% if not k_took and not o_took %} with {{ other }}{% elif not k_took %}, and whom {{ other }} has taken in as their own{% elif not o_took %} — {{ other }}'s child by birth{% else %}, together with {{ other }}{% endif %}{% endif %}{% if default(k.stage, "") != "" and default(k.stageNum, 5) < 5 %} — still a {{ k.stage }}{% elif default(k.stageNum, -1) == 5 %} — grown now{% endif %}.
+- **{{ default(k.name, "your child") }}**{% if default(k.gender, "") != "" %}, your {{ k.gender }}{% endif %}{% if k_took %}, whom you took in as your own{% elif default(k.relation, "") == "mother" %}, whom you bore{% elif default(k.relation, "") == "father" %}, whom you fathered{% endif %}{% if other != "" %}{% if not k_took and not o_took %} with {{ other }}{% elif not k_took %}, and whom {{ other }} has taken in as their own{% elif not o_took %} — {{ other }}'s child by birth{% else %}, together with {{ other }}{% endif %}{% endif %}{% if default(k.stage, "") != "" and default(k.stageNum, 5) < 5 %} — still a{% if k.stageNum == 1 or k.stageNum == 4 %}n{% endif %} {{ k.stage }}{% elif default(k.stageNum, -1) == 5 %} — grown now{% endif %}.
 {% endfor %}
 {% if n > 8 %}
 - ...and {{ n - 8 }} more.
