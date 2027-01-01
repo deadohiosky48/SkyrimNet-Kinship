@@ -37,6 +37,18 @@ String Function SavedStoreName() Global Native
 {The store file (JsonUtil name, no extension) the DLL put back from this save's
  co-save while it loaded; "" when the save carried no copy. Without the DLL, "".}
 
+; FORM IDS A CHANGED LOAD ORDER MOVED (1.13.2). See SNKin_Bridge.RepairStoreIds.
+; ChildPlaces: for the children in this store whose reference cannot be confirmed
+; by name, every actor it could be now. RepairIds puts right every id in the store
+; FILE, given the record number found on each of those actors; 0 when the file is
+; unchanged, else one more than the number of ids moved, and JsonUtil has to read
+; the file again. IdsNotFound: how many it could not find. StillThem: whether
+; aiId is an actor of that name, asked without calling anything on them.
+Form[] Function ChildPlaces(String asStore) Global Native
+Int Function RepairIds(String asStore, Form[] akActors, Int[] aiRecords) Global Native
+Int Function IdsNotFound() Global Native
+Bool Function StillThem(Int aiId, String asName) Global Native
+
 String Function QuestsHolding(ObjectReference akRef) Global Native
 {Every running quest that has akRef in one of its aliases, as
  "Plugin.esp|EditorID" joined by commas; "" for none, or without the DLL.}

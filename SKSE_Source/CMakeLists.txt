@@ -82,6 +82,7 @@ set(SOURCES
     src/SaveCopy.cpp
     src/PapyrusBridge.cpp
     src/Store.cpp
+    src/StoreRepair.cpp
 )
 
 # add_commonlibsse_plugin, NOT add_library(SHARED).

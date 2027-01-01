@@ -6,6 +6,7 @@
 #include "Kin.h"
 #include "Signals.h"
 #include "SaveCopy.h"
+#include "StoreRepair.h"
 
 #include "PCH.h"
 
@@ -136,6 +137,7 @@ namespace Kinship::Natives {
             SKSE::log::info("Registered {}.SetLinkedRef, .GetParentRace and .QuestsHolding", kScript);
             Kinship::GrowUp::RegisterFunctions(a_vm);
             Kinship::SaveCopy::RegisterFunctions(a_vm);
+            Kinship::StoreRepair::RegisterFunctions(a_vm);
             Kinship::Kin::RegisterFunctions(a_vm);
             Kinship::Decorators::RegisterFunctions(a_vm);
             Kinship::Signals::RegisterFunctions(a_vm);

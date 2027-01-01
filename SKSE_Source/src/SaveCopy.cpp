@@ -41,20 +41,6 @@ namespace Kinship::SaveCopy {
         // revert, so a save made before either keeps no copy at all.
         std::string g_live;
 
-        // Only a store's own name is ever written back: nothing in a save can
-        // point this at another file.
-        bool IsStoreName(const std::string& a_name) {
-            if (a_name.rfind("SNKin_Parentage", 0) != 0 || a_name.size() > 64) {
-                return false;
-            }
-            for (char c : a_name) {
-                if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-')) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         bool ReadFile(const std::filesystem::path& a_path, std::string& a_out) {
             std::ifstream in(a_path, std::ios::binary);
             if (!in) {
@@ -80,6 +66,20 @@ namespace Kinship::SaveCopy {
             std::scoped_lock lock(g_lock);
             g_live = name;
         }
+    }
+
+    // Only a store's own name is ever written back: nothing in a save can
+    // point this at another file.
+    bool IsStoreName(const std::string& a_name) {
+        if (a_name.rfind("SNKin_Parentage", 0) != 0 || a_name.size() > 64) {
+            return false;
+        }
+        for (char c : a_name) {
+            if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-')) {
+                return false;
+            }
+        }
+        return true;
     }
 
     void Save(SKSE::SerializationInterface* a_intfc) {

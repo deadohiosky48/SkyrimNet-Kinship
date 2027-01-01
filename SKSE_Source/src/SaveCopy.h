@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 namespace RE::BSScript {
     class IVirtualMachine;
@@ -21,6 +22,9 @@ namespace Kinship::SaveCopy {
     void Save(SKSE::SerializationInterface* a_intfc);
     void Load(SKSE::SerializationInterface* a_intfc, std::uint32_t a_version, std::uint32_t a_length);
     void Revert();
+
+    // Whether this names one of Kinship's store files, without the extension.
+    bool IsStoreName(const std::string& a_name);
 
     // SNKin_Native.SavedStoreName and .SetLiveStore.
     bool RegisterFunctions(RE::BSScript::IVirtualMachine* a_vm);
