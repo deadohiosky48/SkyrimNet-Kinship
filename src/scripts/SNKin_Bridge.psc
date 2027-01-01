@@ -5299,33 +5299,90 @@ Int Function HOME_PRIORITY() Global
     Return 30
 EndFunction
 
+Function MarkHomeHeld(Actor akKid, Bool abHeld) Global
+    { Remembers on the actor whether our home package belongs on them: 1 held
+      at home, -1 let go, 0 never said (a save from before 1.13.2). In the same
+      co-save as the overrides, so the two cannot disagree after a reload. }
+    Int v = -1
+    If abHeld
+        v = 1
+    EndIf
+    StorageUtil.SetIntValue(akKid, "SNKin_HomeHeld", v)
+EndFunction
+
 Bool Function LowerHomePriority(Actor akKid) Global
-    { Puts a home package from before 1.13.1 back on at HOME_PRIORITY. True when
-      there was one to change.
+    { Brings a home package from an older save up to date, once: at
+      HOME_PRIORITY, and remembered as ours to keep. True when there was one.
 
       ONLY WHERE ONE IS ON: a child let go to follow the player has none, and
-      must not get it back here. The mark is on the actor, in the same co-save
-      as the overrides, so an older save is put right again when it loads.
+      must not get it back here. One whose package another mod had already
+      cleared looks the same, and is held again the next time they are sent
+      home.
 
       NEVER BOTH. Many carry the unanchored pin from an early build under the
       anchored one: harmless at 99 under 100, but a tie at one priority, and
       then which of them runs is down to the order they were added in. }
-    If akKid == None || StorageUtil.GetIntValue(akKid, "SNKin_HomePackage", 0) == HOME_PRIORITY()
+    If akKid == None || StorageUtil.GetIntValue(akKid, "SNKin_HomeHeld", 0) != 0
         Return False
     EndIf
-    Bool changed = False
+    Bool held = False
     Package anchored = AnchoredStayPackage()
     If anchored != None && ActorUtil.RemovePackageOverride(akKid, anchored)
         ActorUtil.AddPackageOverride(akKid, anchored, HOME_PRIORITY(), 1)
-        changed = True
+        held = True
     EndIf
     Package stay = StayPackage()
-    If stay != None && ActorUtil.RemovePackageOverride(akKid, stay) && !changed
+    If stay != None && ActorUtil.RemovePackageOverride(akKid, stay) && !held
         ActorUtil.AddPackageOverride(akKid, stay, HOME_PRIORITY(), 0)
-        changed = True
+        held = True
     EndIf
-    StorageUtil.SetIntValue(akKid, "SNKin_HomePackage", HOME_PRIORITY())
-    Return changed
+    MarkHomeHeld(akKid, held)
+    Return held
+EndFunction
+
+Bool Function KeepHomePackage(Actor akKid, Bool abThorough = False) Global
+    { Puts our home package back on a child another mod took it off. True when
+      it was missing.
+
+      SOME MODS CLEAR EVERY OVERRIDE ON A PERSON, not only their own, before
+      sending them somewhere; IntelEngine does for some of its stories. Theirs
+      comes off at the end and ours was gone with the rest, so nothing kept the
+      child at home until the player sent them there again.
+
+      ONLY WITH A WORKING ANCHOR. Without the link the package has no centre
+      and would hold them wherever the visit ended.
+
+      PapyrusUtil can count overrides but not say whose they are. The hourly
+      sweep therefore acts only when there are none at all, which also leaves
+      a visit in progress alone; once per load (abThorough) ours is taken off
+      and put on again, which tells us whether it was there. }
+    If akKid == None || StorageUtil.GetIntValue(akKid, "SNKin_HomeHeld", 0) != 1
+        Return False
+    EndIf
+    If !abThorough && ActorUtil.CountPackageOverride(akKid) > 0
+        Return False
+    EndIf
+    If akKid.IsDead() || akKid.IsDisabled() || akKid.IsPlayerTeammate()
+        Return False
+    EndIf
+    Keyword kw = AnchorKeyword()
+    Package pkg = AnchoredStayPackage()
+    If kw == None || pkg == None || akKid.GetLinkedRef(kw) == None
+        Return False
+    EndIf
+    Bool wasThere = ActorUtil.RemovePackageOverride(akKid, pkg)
+    ActorUtil.AddPackageOverride(akKid, pkg, HOME_PRIORITY(), 1)
+    If wasThere
+        Return False
+    EndIf
+    Package pin = StayPackage()
+    If pin != None
+        ActorUtil.RemovePackageOverride(akKid, pin)
+    EndIf
+    akKid.EvaluatePackage()
+    Diag(LOG_INFO(), akKid.GetDisplayName() + "'s home package had been taken off by another mod; " + \
+        "put back, so they go home to " + CellNameOf(akKid.GetLinkedRef(kw)) + ".")
+    Return True
 EndFunction
 
 Package Function AnchoredStayPackage() Global
@@ -5475,6 +5532,7 @@ Function ReanchorAll() Global
                             SNKin_Native.SetLinkedRef(kid, marker, kw)
                             If kid.GetLinkedRef(kw) == marker
                                 done += 1
+                                KeepHomePackage(kid, True)
                             EndIf
                         EndIf
                     EndIf
@@ -5657,7 +5715,7 @@ Bool Function AnchorAtHome(Int aiIdx, Actor akKid, ObjectReference akAt = None) 
         ActorUtil.RemovePackageOverride(akKid, pin)
     EndIf
     ActorUtil.AddPackageOverride(akKid, pkg, HOME_PRIORITY(), 1)
-    StorageUtil.SetIntValue(akKid, "SNKin_HomePackage", HOME_PRIORITY())
+    MarkHomeHeld(akKid, True)
     akKid.EvaluatePackage()
     ; SAY SO, PER CHILD. Yrsa was sent home on her own, with a correct anchor,
     ; and came back running Fertility Mode's travel package - and there was no
@@ -5750,7 +5808,7 @@ Function PinAtHome(Actor akKid) Global
     ; which puts them in a quest ALIAS, and an alias package outranks an actor's
     ; base packages. That is the mechanism that works.
     ActorUtil.AddPackageOverride(akKid, stay, HOME_PRIORITY(), 0)
-    StorageUtil.SetIntValue(akKid, "SNKin_HomePackage", HOME_PRIORITY())
+    MarkHomeHeld(akKid, True)
     akKid.EvaluatePackage()
     Diag(LOG_DEBUG(), "Pinned " + akKid.GetDisplayName() + " at " + \
         CellNameOf(akKid) + " (priority " + HOME_PRIORITY() + ", " + \
@@ -5776,7 +5834,9 @@ Function UnpinFromHome(Actor akKid) Global
     EndIf
     ; THE LINK STAYS. Summoning is temporary and the marker is still sitting in
     ; the child's home; clearing it would mean placing a new one on the next
-    ; send-home for no reason. Only the package comes off.
+    ; send-home for no reason. Only the package comes off, and stays off:
+    ; KeepHomePackage must not take this for another mod's doing.
+    MarkHomeHeld(akKid, False)
     akKid.EvaluatePackage()
 EndFunction
 
@@ -8098,6 +8158,8 @@ Function RefreshChildStage(Int aiIdx, Actor akKid) Global
         ; recruited by a mod that sends no event, is let go here.
         If akKid.IsPlayerTeammate()
             ReleaseForFollowing(akKid, "travelling with you")
+        Else
+            KeepHomePackage(akKid)
         EndIf
     EndIf
 EndFunction
